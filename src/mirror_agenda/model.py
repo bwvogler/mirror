@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 
 
 @dataclass(frozen=True)
@@ -15,6 +15,15 @@ class Event:
 
 
 @dataclass(frozen=True)
+class DayForecast:
+    day: date
+    description: str
+    high: float
+    low: float
+    rain_chance: int | None
+
+
+@dataclass(frozen=True)
 class Weather:
     temperature: float
     feels_like: float
@@ -23,6 +32,7 @@ class Weather:
     low: float
     rain_chance: int | None  # percent
     unit: str  # "F" or "C"
+    days: tuple[DayForecast, ...] = ()  # today first
 
 
 @dataclass(frozen=True)

@@ -28,3 +28,19 @@ enabled = false                 # a short written summary of the day, from a loc
 base_url = "http://localhost:11434"   # Ollama; point at another machine if the model runs elsewhere
 model = "gemma3:1b"             # any model you have pulled with `ollama pull`
 timeout_seconds = 180
+
+[camera]
+# Gestures and the confirmed daily photo. Needs the patched Mirror Home app (see device/README.md)
+# with its "camera API" setting on, plus MIRROR_TOKEN in the environment. Read docs/camera.md first.
+enabled = false
+mirror_host = ""                # the Mirror's IP address
+rotate = 0                      # 0, 90, 180 or 270: degrees clockwise to make the picture upright
+mirror_image = true             # flip left-right so the picture reads like a mirror
+photos_dir = "photos"           # confirmed photos only, one per day
+active_start = "05:30"          # the host reads camera frames only between these times
+active_end = "23:00"
+photo_gesture = "Pointing_Up"   # index finger up; or "Victory" (peace sign)
+hold_seconds = 1.0
+countdown_seconds = 3
+confirm_seconds = 15
+frames_per_second = 4

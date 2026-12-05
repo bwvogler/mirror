@@ -18,7 +18,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+camera = ["mediapipe>=0.10.14", "pillow>=10", "numpy"]
+dev = ["pytest>=8", "pillow>=10"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

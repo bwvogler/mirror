@@ -8,12 +8,71 @@
 <link rel="stylesheet" href="/static/mirror.css">
 </head>
 <body>
-<div class="page">
+{% macro tagged(text, tag) %}{{ text }}{% if tag %}<span class="tag">{{ tag }}</span>{% endif %}{% endmacro %}
+{% macro event_table(rows) %}
+      <table class="events">
+        {% for row in rows %}
+        <tr class="{{ row.state }}">
+          <td class="when">{{ row.time }}<span class="ampm">{{ row.ampm }}</span></td>
+          <td class="what">
+            <div class="title">{{ tagged(row.title, row.tag) }}</div>
+            {% if row.location and row.state != 'past' %}<div class="where">{{ row.location }}</div>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </table>
+{% endmacro %}
+{% macro chips(items) %}
+      {% if items %}<div class="allday">{% for title, tag in items %}<span class="chip">{{ tagged(title, tag) }}</span>{% endfor %}</div>{% endif %}
+{% endmacro %}
+<div class="page view-{{ view }}">
 
   <div class="top">
     <div class="clock"><span id="clock" data-wall-ms="{{ wall_ms }}" data-24h="{{ 1 if clock_24h else 0 }}">{{ clock }}</span><span class="ampm" id="ampm">{{ clock_ampm }}</span></div>
     <div class="date">{{ date }}</div>
   </div>
+
+{% if view == 'tomorrow' %}
+
+  <div class="view-title">Tomorrow <span class="sub">{{ tomorrow_view.date }}</span></div>
+  {% if tomorrow_view.forecast %}
+  <div class="forecast">{{ tomorrow_view.forecast.description }}{% if tomorrow_view.forecast.description %} &middot; {% endif %}{{ tomorrow_view.forecast.high|round|int }}&deg; / {{ tomorrow_view.forecast.low|round|int }}&deg;{% if tomorrow_view.forecast.rain_chance is not none %} &middot; {{ tomorrow_view.forecast.rain_chance }}% rain{% endif %}</div>
+  {% endif %}
+  <div class="agenda{% if 'calendar' in stale %} stale{% endif %}">
+    {% if not calendar_ok %}
+    <div class="notice">Calendar unavailable</div>
+    {% else %}
+      {{ chips(tomorrow_view.all_day) }}
+      {% if tomorrow_view.rows %}{{ event_table(tomorrow_view.rows) }}
+      {% elif not tomorrow_view.all_day %}<div class="notice">Nothing scheduled tomorrow</div>{% endif %}
+      {% if tomorrow_view.more %}<div class="more">+{{ tomorrow_view.more }} more</div>{% endif %}
+    {% endif %}
+  </div>
+
+{% elif view == 'week' %}
+
+  <div class="view-title">This week</div>
+  {% if not calendar_ok %}<div class="notice">Calendar unavailable</div>{% endif %}
+  <table class="week{% if 'calendar' in stale %} stale{% endif %}">
+    {% for day in week %}
+    <tr class="{% if day.is_today %}is-today{% endif %}">
+      <td class="day">
+        <div class="name">{{ day.name }}</div>
+        <div class="num">{{ day.day }}</div>
+      </td>
+      <td class="items">
+        {% if day.forecast %}<div class="wx-day">{{ day.forecast.high|round|int }}&deg; / {{ day.forecast.low|round|int }}&deg;{% if day.forecast.description %} &middot; {{ day.forecast.description }}{% endif %}</div>{% endif %}
+        {% for item in day['items'] %}
+        <div class="item">{% if item.time %}<span class="t">{{ item.time }}<span class="ampm">{{ item.ampm }}</span></span> {% endif %}{{ tagged(item.title, item.tag) }}</div>
+        {% endfor %}
+        {% if day.more %}<div class="more">+{{ day.more }} more</div>{% endif %}
+        {% if calendar_ok and not day['items'] %}<div class="none">Nothing scheduled</div>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+
+{% else %}
 
   {% if brief %}
   <div class="brief">{{ brief }}</div>
@@ -47,46 +106,60 @@
     {% if not calendar_ok %}
     <div class="notice">Calendar unavailable</div>
     {% else %}
-      {% if all_day %}
-      <div class="allday">{% for title, tag in all_day %}<span class="chip">{{ title }}{% if tag %}<span class="tag">{{ tag }}</span>{% endif %}</span>{% endfor %}</div>
-      {% endif %}
-      {% if rows %}
-      <table class="events">
-        {% for row in rows %}
-        <tr class="{{ row.state }}">
-          <td class="when">{{ row.time }}<span class="ampm">{{ row.ampm }}</span></td>
-          <td class="what">
-            <div class="title">{{ row.title }}{% if row.tag %}<span class="tag">{{ row.tag }}</span>{% endif %}</div>
-            {% if row.location and row.state != 'past' %}<div class="where">{{ row.location }}</div>{% endif %}
-          </td>
-        </tr>
-        {% endfor %}
-      </table>
+      {{ chips(all_day) }}
+      {% if rows %}{{ event_table(rows) }}
       {% elif not all_day %}
       <div class="notice">Nothing scheduled today</div>
       {% endif %}
       {% if tomorrow_title %}
-      <div class="tomorrow">Tomorrow &middot; {{ tomorrow_time }}<span class="ampm">{{ tomorrow_ampm }}</span> {{ tomorrow_title }}{% if tomorrow_tag %}<span class="tag">{{ tomorrow_tag }}</span>{% endif %}</div>
+      <div class="tomorrow">Tomorrow &middot; {{ tomorrow_time }}<span class="ampm">{{ tomorrow_ampm }}</span> {{ tagged(tomorrow_title, tomorrow_tag) }}</div>
       {% endif %}
     {% endif %}
   </div>
 
+{% endif %}
+
   <div class="status" id="status">{% if stale %}showing older data{% endif %}</div>
 </div>
+{% if live.camera_active %}<div class="camera-dot" title="camera in use"></div>{% endif %}
+
+{% if live.photo == 'countdown' %}
+<div class="overlay">
+  <div class="big" id="countdown" data-seconds="{{ live.seconds_left }}">{{ live.seconds_left|round(0, 'ceil')|int }}</div>
+  <div class="hint">Taking a photo &middot; thumbs down to cancel</div>
+</div>
+{% elif live.photo == 'preview' %}
+<div class="overlay">
+  <img class="photo" src="{{ live.photo_url }}?v={{ live.version }}" alt="">
+  <div class="ask">Keep this photo?</div>
+  <div class="hint">Thumbs up to keep &middot; thumbs down to discard</div>
+  <div class="hint small">Discarded automatically in <span id="countdown" data-seconds="{{ live.seconds_left }}">{{ live.seconds_left|round(0, 'ceil')|int }}</span>s</div>
+</div>
+{% elif live.photo in ('saved', 'discarded', 'failed') %}
+<div class="overlay">
+  <div class="ask">{{ {'saved': 'Saved', 'discarded': 'Discarded', 'failed': 'Photo failed'}[live.photo] }}</div>
+  {% if live.photo == 'discarded' %}<div class="hint">Nothing was kept</div>{% endif %}
+</div>
+{% endif %}
+
 <script>
 /* ES5 only: the mirror's WebView is old. */
 (function () {
   var clock = document.getElementById('clock');
   var ampm = document.getElementById('ampm');
   var status = document.getElementById('status');
+  var countdown = document.getElementById('countdown');
   var wallStart = parseInt(clock.getAttribute('data-wall-ms'), 10);
   var is24 = clock.getAttribute('data-24h') === '1';
   var loaded = new Date().getTime();
+  var version = {{ live.version }};
+  var pollMs = {{ live.poll_ms }};
 
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
 
   function tick() {
-    var d = new Date(wallStart + (new Date().getTime() - loaded));
+    var elapsed = new Date().getTime() - loaded;
+    var d = new Date(wallStart + elapsed);
     var h = d.getUTCHours();
     var m = d.getUTCMinutes();
     if (is24) {
@@ -95,25 +168,40 @@
       clock.innerHTML = (h % 12 || 12) + ':' + pad(m);
       ampm.innerHTML = h < 12 ? 'am' : 'pm';
     }
+    if (countdown) {
+      var left = parseFloat(countdown.getAttribute('data-seconds')) - elapsed / 1000;
+      countdown.innerHTML = Math.max(0, Math.ceil(left));
+    }
   }
 
-  /* Reload only when the server answers, so an outage never leaves an error page. */
-  function refresh() {
+  function get(path, onOk, onFail) {
     var xhr = new XMLHttpRequest();
-    xhr.open('GET', '/healthz', true);
+    xhr.open('GET', path, true);
     xhr.timeout = 8000;
-    xhr.onload = function () {
-      if (xhr.status === 200) { window.location.reload(true); } else { offline(); }
-    };
-    xhr.onerror = offline;
-    xhr.ontimeout = offline;
+    xhr.onload = function () { if (xhr.status === 200) { onOk(xhr.responseText); } else { onFail(); } };
+    xhr.onerror = onFail;
+    xhr.ontimeout = onFail;
     xhr.send();
   }
 
   function offline() { status.innerHTML = 'offline, retrying'; }
+  function reload() { window.location.reload(true); }
 
-  setInterval(tick, 1000);
+  /* Reload only when the server answers, so an outage never leaves an error page. */
+  function refresh() { get('/healthz', reload, offline); }
+
+  /* Gestures change what is shown; redraw as soon as the server says so. */
+  function poll() {
+    get('/state', function (text) {
+      var state;
+      try { state = JSON.parse(text); } catch (e) { return; }
+      if (state.version !== version) { reload(); }
+    }, function () {});
+  }
+
+  setInterval(tick, 250);
   setInterval(refresh, {{ refresh_seconds }} * 1000);
+  if (pollMs > 0) { setInterval(poll, pollMs); }
 })();
 </script>
 </body>

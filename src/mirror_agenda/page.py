@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
-from .model import Commute, Event, Weather
+from .model import Commute, DayForecast, Event, Weather
 from .sources.commute import is_physical
 
 
@@ -24,6 +24,8 @@ def fmt_date(value: datetime) -> str:
 
 
 MAX_ROWS = 7  # what fits on the panel under the brief, weather and commute
+MAX_DAY_ROWS = 12  # the tomorrow view has the whole panel
+WEEK_ITEMS = 3  # events listed per day in the week view
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,8 @@ def build_context(
     stale: frozenset[str] = frozenset(),
     show_tags: bool = False,
     brief: str = "",
+    view: str = "today",
+    live: dict | None = None,
 ) -> dict:
     today_start, today_end = day_bounds(now)
     tomorrow_end = today_end + timedelta(days=1)
@@ -122,4 +126,75 @@ def build_context(
         "tomorrow_tag": tag(tomorrow) if show_tomorrow else "",
         "stale": stale,
         "brief": brief,
+        "view": view,
+        "tomorrow_view": _tomorrow_view(now, events or [], weather, clock_24h, tag) if view == "tomorrow" else None,
+        "week": _week_view(now, events or [], weather, clock_24h, tag) if view == "week" else None,
+        "live": live
+        or {"version": 0, "photo": "idle", "seconds_left": 0, "camera_active": False, "poll_ms": 0, "photo_url": ""},
     }
+
+
+def _forecast(weather: Weather | None, day) -> DayForecast | None:
+    for forecast in weather.days if weather else ():
+        if forecast.day == day:
+            return forecast
+    return None
+
+
+def _on_day(events: list[Event], start: datetime) -> list[Event]:
+    end = start + timedelta(days=1)
+    return sorted(
+        (e for e in events if e.start < end and e.end > start), key=lambda e: (not e.all_day, e.start, e.title)
+    )
+
+
+def _tomorrow_view(now: datetime, events: list[Event], weather: Weather | None, clock_24h: bool, tag) -> dict:
+    start = day_bounds(now)[1]
+    todays = _on_day(events, start)
+    rows = [
+        Row(
+            time=fmt_time(e.start, clock_24h),
+            ampm=fmt_ampm(e.start, clock_24h),
+            title=e.title,
+            location=e.location if is_physical(e.location) else "",
+            tag=tag(e),
+            state="later",
+        )
+        for e in todays
+        if not e.all_day
+    ]
+    return {
+        "date": fmt_date(start),
+        "forecast": _forecast(weather, start.date()),
+        "all_day": [(e.title, tag(e)) for e in todays if e.all_day],
+        "rows": rows[:MAX_DAY_ROWS],
+        "more": max(0, len(rows) - MAX_DAY_ROWS),
+    }
+
+
+def _week_view(now: datetime, events: list[Event], weather: Weather | None, clock_24h: bool, tag) -> list[dict]:
+    first = day_bounds(now)[0]
+    days = []
+    for offset in range(7):
+        start = first + timedelta(days=offset)
+        todays = _on_day(events, start)
+        items = [
+            {
+                "time": "" if e.all_day else fmt_time(e.start, clock_24h),
+                "ampm": "" if e.all_day else fmt_ampm(e.start, clock_24h),
+                "title": e.title,
+                "tag": tag(e),
+            }
+            for e in todays
+        ]
+        days.append(
+            {
+                "name": "Today" if offset == 0 else start.strftime("%a"),
+                "day": start.day,
+                "is_today": offset == 0,
+                "forecast": _forecast(weather, start.date()),
+                "items": items[:WEEK_ITEMS],
+                "more": max(0, len(items) - WEEK_ITEMS),
+            }
+        )
+    return days

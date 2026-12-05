@@ -75,3 +75,32 @@ tr.later td.what .title { color: #ddd; }
 .notice { margin-top: 5vw; font-size: 4.2vw; color: #aaa; }
 .stale { opacity: 0.75; }
 .status { position: fixed; left: 7vw; bottom: 3vw; font-size: 2.6vw; color: #888; }
+
+/* Tomorrow and week views */
+.view-title { margin-top: 5vw; font-size: 7vw; font-weight: 300; }
+.view-title .sub { font-size: 0.55em; color: #bbb; margin-left: 0.5em; }
+.forecast { margin-top: 1.5vw; font-size: 4vw; color: #ccc; }
+.more { font-size: 3.4vw; color: #999; margin-top: 1vw; }
+.view-tomorrow .clock, .view-week .clock { font-size: 11vw; }
+.view-tomorrow .date, .view-week .date { font-size: 3.6vw; margin-top: 0.5vw; }
+
+table.week { border-collapse: collapse; width: 100%; margin-top: 3vw; }
+table.week td { vertical-align: top; padding: 2.2vw 0; border-top: 1px solid #444; }
+table.week td.day { width: 17vw; }
+table.week .name { font-size: 4vw; color: #ccc; }
+table.week .num { font-size: 7vw; font-weight: 200; line-height: 1.1; }
+table.week tr.is-today .name, table.week tr.is-today .num { color: #fff; font-weight: 500; }
+table.week .wx-day { font-size: 3.2vw; color: #999; margin-bottom: 0.8vw; }
+table.week .item { font-size: 4vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 68vw; line-height: 1.4; }
+table.week .item .t { color: #bbb; }
+table.week .none { font-size: 3.6vw; color: #666; }
+
+/* Camera */
+.camera-dot { z-index: 5; position: fixed; right: 4vw; top: 4vw; width: 2.2vw; height: 2.2vw; border-radius: 50%; background: #ff5a4d; }
+.overlay { z-index: 2; position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #000; text-align: center; padding: 8vw 6vw; }
+.overlay .big { font-size: 60vw; font-weight: 100; line-height: 1; margin-top: 30vw; }
+.overlay .photo { display: block; margin: 0 auto; max-width: 88vw; max-height: 118vw; border: 1px solid #555; }
+.overlay .ask { font-size: 8vw; margin-top: 5vw; }
+.overlay .hint { font-size: 4.4vw; color: #ccc; margin-top: 2.5vw; }
+.overlay .hint.small { font-size: 3.4vw; color: #888; }
+.overlay .ask:first-child { margin-top: 60vw; font-size: 12vw; font-weight: 200; }

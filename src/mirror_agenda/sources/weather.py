@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import httpx
 
-from ..model import Weather
+from datetime import date
+
+from ..model import DayForecast, Weather
 
 API_URL = "https://api.open-meteo.com/v1/forecast"
 
@@ -43,6 +45,25 @@ def describe(code: int) -> str:
     return _WMO.get(code, "")
 
 
+def _days(daily: dict) -> tuple[DayForecast, ...]:
+    dates = daily.get("time", [])
+    codes = daily.get("weather_code", [])
+    rains = daily.get("precipitation_probability_max", [])
+    days = []
+    for i, day in enumerate(dates):
+        rain = rains[i] if i < len(rains) else None
+        days.append(
+            DayForecast(
+                day=date.fromisoformat(day),
+                description=describe(codes[i]) if i < len(codes) else "",
+                high=daily["temperature_2m_max"][i],
+                low=daily["temperature_2m_min"][i],
+                rain_chance=None if rain is None else int(rain),
+            )
+        )
+    return tuple(days)
+
+
 def parse_weather(data: dict, units: str) -> Weather:
     current = data["current"]
     daily = data["daily"]
@@ -55,6 +76,7 @@ def parse_weather(data: dict, units: str) -> Weather:
         low=daily["temperature_2m_min"][0],
         rain_chance=None if rain is None else int(rain),
         unit="F" if units == "imperial" else "C",
+        days=_days(daily),
     )
 
 
@@ -65,10 +87,10 @@ def fetch_weather(latitude: float, longitude: float, timezone: str, units: str, 
             "latitude": latitude,
             "longitude": longitude,
             "current": "temperature_2m,apparent_temperature,weather_code",
-            "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
             "temperature_unit": "fahrenheit" if units == "imperial" else "celsius",
             "timezone": timezone,
-            "forecast_days": 1,
+            "forecast_days": 7,
         },
     )
     response.raise_for_status()

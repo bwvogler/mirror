@@ -58,6 +58,29 @@ class BriefConfig:
 
 
 @dataclass(frozen=True)
+class CameraConfig:
+    enabled: bool = False
+    mirror_host: str = ""
+    mirror_port: int = 8787
+    token: str = ""  # from MIRROR_TOKEN
+    rotate: int = 0  # degrees clockwise to make the picture upright: 0, 90, 180 or 270
+    mirror_image: bool = True  # flip left-right so the picture reads like a mirror
+    photos_dir: str = "photos"
+    model_path: str = "models/gesture_recognizer.task"
+    active_start: time = time(5, 30)
+    active_end: time = time(23, 0)
+    frames_per_second: float = 4
+    hold_seconds: float = 1.0
+    photo_gesture: str = "Pointing_Up"  # or "Victory"
+    countdown_seconds: int = 3
+    confirm_seconds: int = 15
+
+    @property
+    def ready(self) -> bool:
+        return bool(self.enabled and self.mirror_host and self.token)
+
+
+@dataclass(frozen=True)
 class Config:
     timezone: str = "UTC"
     units: str = "imperial"
@@ -67,6 +90,7 @@ class Config:
     calendars: tuple[CalendarFeed, ...] = ()
     commute: CommuteConfig = field(default_factory=CommuteConfig)
     brief: BriefConfig = field(default_factory=BriefConfig)
+    camera: CameraConfig = field(default_factory=CameraConfig)
     refresh_seconds: int = 60
     clock_24h: bool = False
 
@@ -94,6 +118,11 @@ def load_config(path: str | Path | None = None, env: dict[str, str] | None = Non
     commute = data.get("commute", {})
     display = data.get("display", {})
     brief = data.get("brief", {})
+    camera = data.get("camera", {})
+    if int(camera.get("rotate", 0)) not in (0, 90, 180, 270):
+        raise ValueError("camera.rotate must be 0, 90, 180 or 270")
+    if camera.get("photo_gesture", "Pointing_Up") not in ("Pointing_Up", "Victory"):
+        raise ValueError("camera.photo_gesture must be Pointing_Up or Victory")
 
     units = data.get("units", "imperial")
     if units not in ("imperial", "metric"):
@@ -121,6 +150,23 @@ def load_config(path: str | Path | None = None, env: dict[str, str] | None = Non
             base_url=brief.get("base_url", "http://localhost:11434"),
             model=brief.get("model", "gemma3:1b"),
             timeout_seconds=int(brief.get("timeout_seconds", 180)),
+        ),
+        camera=CameraConfig(
+            enabled=bool(camera.get("enabled", False)),
+            mirror_host=camera.get("mirror_host", ""),
+            mirror_port=int(camera.get("mirror_port", 8787)),
+            token=env.get("MIRROR_TOKEN", ""),
+            rotate=int(camera.get("rotate", 0)),
+            mirror_image=bool(camera.get("mirror_image", True)),
+            photos_dir=camera.get("photos_dir", "photos"),
+            model_path=camera.get("model_path", "models/gesture_recognizer.task"),
+            active_start=_parse_time(camera.get("active_start", "05:30")),
+            active_end=_parse_time(camera.get("active_end", "23:00")),
+            frames_per_second=min(10.0, max(1.0, float(camera.get("frames_per_second", 4)))),
+            hold_seconds=float(camera.get("hold_seconds", 1.0)),
+            photo_gesture=camera.get("photo_gesture", "Pointing_Up"),
+            countdown_seconds=int(camera.get("countdown_seconds", 3)),
+            confirm_seconds=int(camera.get("confirm_seconds", 15)),
         ),
         refresh_seconds=max(15, int(display.get("refresh_seconds", 60))),
         clock_24h=bool(display.get("clock_24h", False)),
