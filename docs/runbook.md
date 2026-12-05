@@ -3,7 +3,7 @@
 The whole job, in order. Each step ends with a check; do not go on until it passes.
 
 **What has and has not been tested.** The dashboard service is covered by automated tests. Not
-yet tried by this project: the Mirror takeover (steps 7 and 8, which follow a community
+yet tried by this project: the camera features (step 9), the Mirror takeover (steps 7 and 8, which follow a community
 project's instructions), real Google calendar links, the Google Routes API, and a real local
 model. Expect to adjust details there, and please note what you find.
 
@@ -165,6 +165,15 @@ tab: wake time, sleep time, wake on motion. (Or do both from a computer with
 `tools/point_mirror.py`; see hardware-setup.md step 4.)
 
 **Check:** next morning it wakes on time showing today's agenda.
+
+## 9. Optional: camera gestures and daily photo
+
+Experimental and untested on a real Mirror. It needs a **patched build of the Mirror app that
+you compile and sign yourself**, and that decision has to be made **before step 7**: a
+self-signed build cannot replace the published app later without wiping the Mirror's settings.
+If you want this, do step 7 with the patched source from [device/README.md](../device/README.md).
+Then follow [camera.md](camera.md), which starts with what the camera can see and where the
+pictures go.
 
 ## Day to day
 

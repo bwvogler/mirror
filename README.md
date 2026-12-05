@@ -10,6 +10,7 @@ community [Mirror Home](https://github.com/TimStewartJ/lululemon-mirror-repurpos
 is only the page: a small web service you run on any always-on machine on your Wi-Fi.
 
 - **Start here:** [docs/runbook.md](docs/runbook.md) walks through the whole setup in order, with a check after each step, plus upkeep and troubleshooting.
+- **Camera gestures and daily photo (optional, experimental):** [docs/camera.md](docs/camera.md)
 - **Mirror takeover details:** [docs/hardware-setup.md](docs/hardware-setup.md)
 - **Status:** the service is tested; it has not yet been tried on a real Mirror.
 
@@ -102,6 +103,14 @@ untracked `.env` you load yourself), not in `config.toml`.
 `/` is the live page, `/preview?at=2026-12-07T18:30` shows it as of another time, `/healthz` is
 used by the page to decide when to reload.
 
+## Views
+
+<img src="docs/views.png" width="720" alt="Today, tomorrow, week and photo countdown screens">
+
+Besides today's page there is a **tomorrow** view and a **week** view. Switch with
+`curl -X POST http://<host>:8080/control/view/next` (or `previous`), or by hand gesture if you
+set up the camera. The page returns to today after a minute.
+
 ## Behaviour worth knowing
 
 - Each source is cached (each calendar 5 min, weather 15 min, commute 5 min). If a source fails, the
@@ -139,4 +148,5 @@ WantedBy=multi-user.target
 
 ## Next
 
+- Trying the camera features on a real Mirror; they are untested there.
 - Voice questions through the Mirror's microphone and speakers, via Mirror Home's companion server.

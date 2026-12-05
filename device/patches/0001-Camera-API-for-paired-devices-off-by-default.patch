@@ -1,0 +1,648 @@
+From 0b2c2400e35d10bbeefbd2b734b2e115091bfe66 Mon Sep 17 00:00:00 2001
+From: mirror-agenda <noreply@example.invalid>
+Date: Sat, 5 Dec 2026 06:25:55 +0000
+Subject: [PATCH] Camera API for paired devices, off by default
+
+Adds an owner setting that lets paired devices fetch the newest camera
+preview frame or take a still over the LAN API. With the setting off,
+behaviour is unchanged and no image leaves the Mirror.
+
+Not compiled or run on a unit.
+---
+ CHANGELOG.md                                  |   8 +
+ .../mirror/repurpose/AutomationManager.java   |  20 ++
+ .../dev/mirror/repurpose/CameraSizes.java     |  38 +++
+ .../dev/mirror/repurpose/ConfigStore.java     |  13 +
+ .../dev/mirror/repurpose/ControlServer.java   |  33 +++
+ .../repurpose/MotionDetectionManager.java     | 243 +++++++++++++++++-
+ .../dev/mirror/repurpose/CameraSizesTest.java |  33 +++
+ docs/automation.md                            |  32 ++-
+ docs/mcp.md                                   |   2 +-
+ docs/user-guide.md                            |   3 +-
+ 10 files changed, 417 insertions(+), 8 deletions(-)
+ create mode 100644 android/mirror-home/src/main/java/dev/mirror/repurpose/CameraSizes.java
+ create mode 100644 android/mirror-home/src/test/java/dev/mirror/repurpose/CameraSizesTest.java
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index dff65f0..ec71ec5 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -2,6 +2,14 @@
+ 
+ ## Unreleased
+ 
++- Camera API, off by default: with `PUT /api/v1/camera {"enabled": true}` a
++  paired device can fetch the newest preview frame (`GET
++  /api/v1/camera/frame`) or take a photograph (`POST /api/v1/camera/still`),
++  for uses such as gesture control from another machine on the network. While
++  the setting is off the routes answer `409` and no image leaves the Mirror,
++  as before. With it on the camera also runs when motion sensing is off, at
++  about 640x480. Not yet run on a unit.
++
+ - The installer's `copy` stage (`tools/install.py copy --mirror CONFIG --to
+   <folder>`) copies the board's own files for the Silvering build over Wi-Fi
+   through Mirror Home, reading only and going straight to the unit (no
+diff --git a/android/mirror-home/src/main/java/dev/mirror/repurpose/AutomationManager.java b/android/mirror-home/src/main/java/dev/mirror/repurpose/AutomationManager.java
+index 175b80b..1fbe233 100644
+--- a/android/mirror-home/src/main/java/dev/mirror/repurpose/AutomationManager.java
++++ b/android/mirror-home/src/main/java/dev/mirror/repurpose/AutomationManager.java
+@@ -188,6 +188,26 @@ public final class AutomationManager implements SensorEventListener {
+                 .put("motion", motion.snapshot());
+     }
+ 
++    /** The camera API's setting and the camera's state; never an image. */
++    public JSONObject cameraSnapshot() throws JSONException {
++        return motion.cameraDescription();
++    }
++
++    public void setCameraApiEnabled(boolean enabled) {
++        configStore.setCameraApiEnabled(enabled);
++        handler.post(motion::refresh);
++    }
++
++    /** The newest preview frame as a JPEG, or null: see {@link MotionDetectionManager}. */
++    public byte[] cameraFrame() {
++        return motion.latestJpeg();
++    }
++
++    /** One photograph as a JPEG, or null. Blocks for a few seconds. */
++    public byte[] cameraStill() {
++        return motion.takeStill();
++    }
++
+     public synchronized boolean update(JSONObject body) {
+         int wakeMinutes = InputValidator.parseTimeMinutes(body.optString("wakeTime", ""));
+         int sleepMinutes = InputValidator.parseTimeMinutes(body.optString("sleepTime", ""));
+diff --git a/android/mirror-home/src/main/java/dev/mirror/repurpose/CameraSizes.java b/android/mirror-home/src/main/java/dev/mirror/repurpose/CameraSizes.java
+new file mode 100644
+index 0000000..077c2f0
+--- /dev/null
++++ b/android/mirror-home/src/main/java/dev/mirror/repurpose/CameraSizes.java
+@@ -0,0 +1,38 @@
++package dev.mirror.repurpose;
++
++/** Picks a camera size from the ones a camera offers. Pure, so it can be tested. */
++final class CameraSizes {
++    private CameraSizes() {
++    }
++
++    /**
++     * The index of the size whose pixel count is nearest the wanted one;
++     * between equally near sizes, the one whose shape is nearer the wanted shape.
++     *
++     * @return -1 when there is nothing to choose from
++     */
++    static int closest(int[] widths, int[] heights, int wantedWidth, int wantedHeight) {
++        if (widths == null || heights == null) {
++            return -1;
++        }
++        long wantedPixels = (long) wantedWidth * wantedHeight;
++        double wantedShape = (double) wantedWidth / wantedHeight;
++        int selected = -1;
++        long selectedDistance = Long.MAX_VALUE;
++        double selectedShape = Double.MAX_VALUE;
++        for (int index = 0; index < widths.length && index < heights.length; index++) {
++            if (widths[index] <= 0 || heights[index] <= 0) {
++                continue;
++            }
++            long distance = Math.abs((long) widths[index] * heights[index] - wantedPixels);
++            double shape = Math.abs((double) widths[index] / heights[index] - wantedShape);
++            if (distance < selectedDistance
++                    || (distance == selectedDistance && shape < selectedShape)) {
++                selected = index;
++                selectedDistance = distance;
++                selectedShape = shape;
++            }
++        }
++        return selected;
++    }
++}
+diff --git a/android/mirror-home/src/main/java/dev/mirror/repurpose/ConfigStore.java b/android/mirror-home/src/main/java/dev/mirror/repurpose/ConfigStore.java
+index 9f5d586..5c070b0 100644
+--- a/android/mirror-home/src/main/java/dev/mirror/repurpose/ConfigStore.java
++++ b/android/mirror-home/src/main/java/dev/mirror/repurpose/ConfigStore.java
+@@ -25,6 +25,7 @@ public final class ConfigStore {
+     private static final String KEY_MOTION_ENABLED = "automation_motion_enabled";
+     private static final String KEY_MOTION_TIMEOUT_SECONDS = "automation_motion_timeout_seconds";
+     private static final String KEY_MOTION_SENSITIVITY = "automation_motion_sensitivity";
++    private static final String KEY_CAMERA_API_ENABLED = "camera_api_enabled";
+     private static final String KEY_DASHBOARD_LAYOUT = "dashboard_layout_v1";
+     private static final String KEY_WEATHER_ENABLED = "weather_enabled";
+     private static final String KEY_WEATHER_LATITUDE = "weather_latitude";
+@@ -269,6 +270,18 @@ public final class ConfigStore {
+                 .apply();
+     }
+ 
++    /**
++     * Whether paired devices may fetch camera pictures over the network. Off
++     * until the owner turns it on: with it off no image ever leaves the Mirror.
++     */
++    public boolean isCameraApiEnabled() {
++        return preferences.getBoolean(KEY_CAMERA_API_ENABLED, false);
++    }
++
++    public void setCameraApiEnabled(boolean enabled) {
++        preferences.edit().putBoolean(KEY_CAMERA_API_ENABLED, enabled).apply();
++    }
++
+     /** Changes the awake brightness alone, as a spoken "brighter" does. */
+     public void setWakeBrightness(int wakeBrightness) {
+         preferences.edit().putInt(KEY_WAKE_BRIGHTNESS, wakeBrightness).apply();
+diff --git a/android/mirror-home/src/main/java/dev/mirror/repurpose/ControlServer.java b/android/mirror-home/src/main/java/dev/mirror/repurpose/ControlServer.java
+index d4e9aa3..ae43a7c 100644
+--- a/android/mirror-home/src/main/java/dev/mirror/repurpose/ControlServer.java
++++ b/android/mirror-home/src/main/java/dev/mirror/repurpose/ControlServer.java
+@@ -402,6 +402,23 @@ public final class ControlServer extends NanoHTTPD {
+             if (Method.GET.equals(session.getMethod()) && "/api/v1/screenshot".equals(uri)) {
+                 return screenshot(session);
+             }
++            if (Method.GET.equals(session.getMethod()) && "/api/v1/camera".equals(uri)) {
++                return response(Response.Status.OK, automation.cameraSnapshot());
++            }
++            if (Method.PUT.equals(session.getMethod()) && "/api/v1/camera".equals(uri)) {
++                JSONObject body = readJson(session);
++                if (!body.has("enabled")) {
++                    return error(Response.Status.BAD_REQUEST, "enabled is required");
++                }
++                automation.setCameraApiEnabled(body.optBoolean("enabled", false));
++                return response(Response.Status.OK, automation.cameraSnapshot());
++            }
++            if (Method.GET.equals(session.getMethod()) && "/api/v1/camera/frame".equals(uri)) {
++                return cameraPicture(false);
++            }
++            if (Method.POST.equals(session.getMethod()) && "/api/v1/camera/still".equals(uri)) {
++                return cameraPicture(true);
++            }
+             if (Method.GET.equals(session.getMethod()) && "/api/v1/weather".equals(uri)) {
+                 return response(Response.Status.OK, weather.snapshot(true));
+             }
+@@ -1631,6 +1648,22 @@ public final class ControlServer extends NanoHTTPD {
+         }
+     }
+ 
++    /** A picture of the room, only while the owner has the camera API on. */
++    private Response cameraPicture(boolean still) {
++        if (!configStore.isCameraApiEnabled()) {
++            return error(Response.Status.CONFLICT, "The camera API is turned off");
++        }
++        byte[] picture = still ? automation.cameraStill() : automation.cameraFrame();
++        if (picture == null) {
++            return error(Response.Status.SERVICE_UNAVAILABLE, "The camera has no picture now");
++        }
++        Response result = newFixedLengthResponse(
++                Response.Status.OK, "image/jpeg", new ByteArrayInputStream(picture), picture.length);
++        result.addHeader("Cache-Control", "no-store");
++        result.addHeader("X-Content-Type-Options", "nosniff");
++        return result;
++    }
++
+     private Response screenshot(IHTTPSession session) throws IOException {
+         java.util.List<String> asked = session.getParameters().get("width");
+         byte[] picture = ScreenCapture.jpeg(
+diff --git a/android/mirror-home/src/main/java/dev/mirror/repurpose/MotionDetectionManager.java b/android/mirror-home/src/main/java/dev/mirror/repurpose/MotionDetectionManager.java
+index 7bfac66..2318e91 100644
+--- a/android/mirror-home/src/main/java/dev/mirror/repurpose/MotionDetectionManager.java
++++ b/android/mirror-home/src/main/java/dev/mirror/repurpose/MotionDetectionManager.java
+@@ -4,7 +4,9 @@ import android.Manifest;
+ import android.content.Context;
+ import android.content.pm.PackageManager;
+ import android.graphics.ImageFormat;
++import android.graphics.Rect;
+ import android.graphics.SurfaceTexture;
++import android.graphics.YuvImage;
+ import android.hardware.Camera;
+ import android.os.Handler;
+ import android.os.HandlerThread;
+@@ -15,8 +17,12 @@ import android.util.Log;
+ import org.json.JSONException;
+ import org.json.JSONObject;
+ 
++import java.io.ByteArrayOutputStream;
+ import java.io.IOException;
+ import java.util.List;
++import java.util.concurrent.CountDownLatch;
++import java.util.concurrent.TimeUnit;
++import java.util.concurrent.atomic.AtomicReference;
+ 
+ @SuppressWarnings("deprecation")
+ final class MotionDetectionManager {
+@@ -31,6 +37,16 @@ final class MotionDetectionManager {
+     private static final long HEALTH_INTERVAL_MS = 5_000L;
+     private static final long FRAME_STALL_TIMEOUT_MS = 15_000L;
+     private static final long RETRY_INTERVAL_MS = 30_000L;
++    /** How often a frame is kept for the camera API, when that is on. */
++    private static final long API_FRAME_INTERVAL_MS = 150L;
++    /** A kept frame older than this is not handed out. */
++    private static final long API_FRAME_MAX_AGE_MS = 3_000L;
++    private static final long STILL_WAIT_MS = 8_000L;
++    private static final int API_PREVIEW_WIDTH = 640;
++    private static final int API_PREVIEW_HEIGHT = 480;
++    private static final int STILL_WIDTH = 1280;
++    private static final int STILL_HEIGHT = 960;
++    private static final int JPEG_QUALITY = 85;
+ 
+     private final Context context;
+     private final ConfigStore configStore;
+@@ -77,6 +93,20 @@ final class MotionDetectionManager {
+     private volatile long lastMotionAt;
+     private long cameraStartedElapsed;
+     private long lastProcessedElapsed;
++    /** Camera thread only: whether the open camera was set up for the camera API. */
++    private boolean openedForApi;
++    private boolean stillInProgress;
++    private volatile boolean motionEnabled;
++    private volatile boolean apiEnabled;
++    private volatile int previewFormat;
++    private volatile int stillWidth;
++    private volatile int stillHeight;
++    /** The newest frame kept for the camera API; guarded by {@code frameLock}. */
++    private final Object frameLock = new Object();
++    private byte[] keptFrame;
++    private int keptWidth;
++    private int keptHeight;
++    private long keptElapsed;
+ 
+     MotionDetectionManager(Context context, Listener listener) {
+         this.context = context.getApplicationContext();
+@@ -147,7 +177,12 @@ final class MotionDetectionManager {
+     private void reconcile() {
+         cameraHandler.removeCallbacks(retry);
+         sensitivity = configStore.getMotionSensitivity();
+-        if (!configStore.isMotionEnabled()) {
++        motionEnabled = configStore.isMotionEnabled();
++        apiEnabled = configStore.isCameraApiEnabled();
++        if (!apiEnabled) {
++            dropKeptFrame();
++        }
++        if (!motionEnabled && !apiEnabled) {
+             stopCamera();
+             publishState("disabled", "", false);
+             return;
+@@ -162,6 +197,10 @@ final class MotionDetectionManager {
+             publishState("permission_required", "Camera permission is required", false);
+             return;
+         }
++        if (camera != null && openedForApi != apiEnabled && !stillInProgress) {
++            // The camera API wants a larger preview than motion sensing alone.
++            stopCamera();
++        }
+         if (camera != null) {
+             return;
+         }
+@@ -182,7 +221,13 @@ final class MotionDetectionManager {
+                 }
+             });
+             Camera.Parameters parameters = opened.getParameters();
+-            Camera.Size selectedSize = smallestPreviewSize(parameters.getSupportedPreviewSizes());
++            boolean forApi = apiEnabled;
++            Camera.Size selectedSize = forApi
++                    ? closestSize(
++                            parameters.getSupportedPreviewSizes(),
++                            API_PREVIEW_WIDTH,
++                            API_PREVIEW_HEIGHT)
++                    : smallestPreviewSize(parameters.getSupportedPreviewSizes());
+             if (selectedSize != null) {
+                 parameters.setPreviewSize(selectedSize.width, selectedSize.height);
+             }
+@@ -210,6 +255,8 @@ final class MotionDetectionManager {
+             opened.setPreviewTexture(texture);
+ 
+             previewTexture = texture;
++            previewFormat = format;
++            openedForApi = forApi;
+             previewWidth = appliedSize.width;
+             previewHeight = appliedSize.height;
+             lastProcessedElapsed = 0;
+@@ -252,6 +299,9 @@ final class MotionDetectionManager {
+         }
+         try {
+             long now = SystemClock.elapsedRealtime();
++            if (apiEnabled) {
++                keepFrame(data, now);
++            }
+             if (now - lastProcessedElapsed >= FRAME_INTERVAL_MS) {
+                 lastProcessedElapsed = now;
+                 MotionFrameAnalyzer.Result result =
+@@ -262,7 +312,7 @@ final class MotionDetectionManager {
+                 if (!monitoring) {
+                     publishState("monitoring", "", true);
+                 }
+-                if (result.calibrated && result.motion) {
++                if (motionEnabled && result.calibrated && result.motion) {
+                     lastMotionAt = lastFrameAt;
+                     mainHandler.post(new Runnable() {
+                         @Override
+@@ -289,7 +339,7 @@ final class MotionDetectionManager {
+         }
+         stopCamera();
+         publishState("error", message, false);
+-        if (configStore.isMotionEnabled()) {
++        if (configStore.isMotionEnabled() || configStore.isCameraApiEnabled()) {
+             cameraHandler.postDelayed(retry, RETRY_INTERVAL_MS);
+         }
+     }
+@@ -317,6 +367,8 @@ final class MotionDetectionManager {
+             texture.release();
+         }
+         monitoring = false;
++        stillInProgress = false;
++        dropKeptFrame();
+         previewWidth = 0;
+         previewHeight = 0;
+         lastProcessedElapsed = 0;
+@@ -343,6 +395,189 @@ final class MotionDetectionManager {
+         }
+     }
+ 
++    // ---- camera API: pictures for paired devices, only while the setting is on ----
++
++    /** What the camera is and what it is doing, without any image. */
++    JSONObject cameraDescription() throws JSONException {
++        int orientation = -1;
++        String facing = "unknown";
++        if (cameraId >= 0) {
++            try {
++                Camera.CameraInfo info = new Camera.CameraInfo();
++                Camera.getCameraInfo(cameraId, info);
++                orientation = info.orientation;
++                facing = info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT ? "front" : "back";
++            } catch (RuntimeException infoError) {
++                Log.w(TAG, "Unable to read camera info", infoError);
++            }
++        }
++        return new JSONObject()
++                .put("enabled", configStore.isCameraApiEnabled())
++                .put("available", hasCamera())
++                .put("permissionGranted", hasPermission())
++                .put("state", state)
++                .put("previewWidth", previewWidth == 0 ? JSONObject.NULL : previewWidth)
++                .put("previewHeight", previewHeight == 0 ? JSONObject.NULL : previewHeight)
++                .put("stillWidth", stillWidth == 0 ? JSONObject.NULL : stillWidth)
++                .put("stillHeight", stillHeight == 0 ? JSONObject.NULL : stillHeight)
++                .put("orientation", orientation < 0 ? JSONObject.NULL : orientation)
++                .put("facing", facing);
++    }
++
++    /**
++     * The newest preview frame as a JPEG. Any thread.
++     *
++     * @return null when the camera API is off or no recent frame exists
++     */
++    byte[] latestJpeg() {
++        byte[] frame;
++        int width;
++        int height;
++        synchronized (frameLock) {
++            if (keptFrame == null
++                    || SystemClock.elapsedRealtime() - keptElapsed > API_FRAME_MAX_AGE_MS) {
++                return null;
++            }
++            frame = keptFrame.clone();
++            width = keptWidth;
++            height = keptHeight;
++        }
++        if (!configStore.isCameraApiEnabled()) {
++            return null;
++        }
++        ByteArrayOutputStream out = new ByteArrayOutputStream(64 * 1024);
++        YuvImage image = new YuvImage(frame, ImageFormat.NV21, width, height, null);
++        if (!image.compressToJpeg(new Rect(0, 0, width, height), JPEG_QUALITY, out)) {
++            return null;
++        }
++        return out.toByteArray();
++    }
++
++    /**
++     * Takes one full-size photograph. Any thread but the camera's own; blocks
++     * for a few seconds. Falls back to the newest preview frame if the camera
++     * will not take a picture.
++     *
++     * @return a JPEG, or null when the camera API is off or the camera is not running
++     */
++    byte[] takeStill() {
++        if (!configStore.isCameraApiEnabled()) {
++            return null;
++        }
++        final AtomicReference<byte[]> picture = new AtomicReference<>();
++        final CountDownLatch taken = new CountDownLatch(1);
++        cameraHandler.post(new Runnable() {
++            @Override
++            public void run() {
++                capture(picture, taken);
++            }
++        });
++        try {
++            if (!taken.await(STILL_WAIT_MS, TimeUnit.MILLISECONDS)) {
++                Log.w(TAG, "The camera did not return a picture in time");
++            }
++        } catch (InterruptedException interrupted) {
++            Thread.currentThread().interrupt();
++        }
++        byte[] result = picture.get();
++        return result != null ? result : latestJpeg();
++    }
++
++    /** Camera thread. */
++    private void capture(final AtomicReference<byte[]> picture, final CountDownLatch taken) {
++        final Camera current = camera;
++        if (current == null || stillInProgress) {
++            taken.countDown();
++            return;
++        }
++        try {
++            Camera.Parameters parameters = current.getParameters();
++            Camera.Size size = closestSize(
++                    parameters.getSupportedPictureSizes(), STILL_WIDTH, STILL_HEIGHT);
++            if (size != null) {
++                parameters.setPictureSize(size.width, size.height);
++                stillWidth = size.width;
++                stillHeight = size.height;
++            }
++            parameters.setJpegQuality(90);
++            current.setParameters(parameters);
++            stillInProgress = true;
++            current.takePicture(null, null, new Camera.PictureCallback() {
++                @Override
++                public void onPictureTaken(byte[] data, Camera source) {
++                    picture.set(data);
++                    taken.countDown();
++                    restartAfterStill(source);
++                }
++            });
++        } catch (RuntimeException captureError) {
++            Log.w(TAG, "Unable to take a picture", captureError);
++            stillInProgress = false;
++            taken.countDown();
++            restartAfterStill(current);
++        }
++    }
++
++    /**
++     * Taking a picture stops the preview. Rather than resume it in place, the
++     * camera is closed and opened again through the same path as any start, so
++     * frames and motion sensing come back the way they are known to work.
++     */
++    private void restartAfterStill(Camera source) {
++        if (source != camera) {
++            return;
++        }
++        stopCamera();
++        reconcile();
++    }
++
++    /** Camera thread. Copies the frame, because its buffer goes back to the camera. */
++    private void keepFrame(byte[] data, long now) {
++        if (previewFormat != ImageFormat.NV21) {
++            return;
++        }
++        int width = previewWidth;
++        int height = previewHeight;
++        int length = width * height * 3 / 2;
++        if (length <= 0 || data.length < length) {
++            return;
++        }
++        synchronized (frameLock) {
++            if (keptFrame != null && now - keptElapsed < API_FRAME_INTERVAL_MS) {
++                return;
++            }
++            if (keptFrame == null || keptFrame.length != length) {
++                keptFrame = new byte[length];
++            }
++            System.arraycopy(data, 0, keptFrame, 0, length);
++            keptWidth = width;
++            keptHeight = height;
++            keptElapsed = now;
++        }
++    }
++
++    private void dropKeptFrame() {
++        synchronized (frameLock) {
++            keptFrame = null;
++            keptElapsed = 0;
++        }
++    }
++
++    private static Camera.Size closestSize(List<Camera.Size> sizes, int width, int height) {
++        if (sizes == null || sizes.isEmpty()) {
++            return null;
++        }
++        int[] widths = new int[sizes.size()];
++        int[] heights = new int[sizes.size()];
++        for (int index = 0; index < widths.length; index++) {
++            Camera.Size size = sizes.get(index);
++            widths[index] = size == null ? 0 : size.width;
++            heights[index] = size == null ? 0 : size.height;
++        }
++        int selected = CameraSizes.closest(widths, heights, width, height);
++        return selected < 0 ? null : sizes.get(selected);
++    }
++
+     private static int findCameraId() {
+         try {
+             int count = Camera.getNumberOfCameras();
+diff --git a/android/mirror-home/src/test/java/dev/mirror/repurpose/CameraSizesTest.java b/android/mirror-home/src/test/java/dev/mirror/repurpose/CameraSizesTest.java
+new file mode 100644
+index 0000000..2dc09ca
+--- /dev/null
++++ b/android/mirror-home/src/test/java/dev/mirror/repurpose/CameraSizesTest.java
+@@ -0,0 +1,33 @@
++package dev.mirror.repurpose;
++
++import static org.junit.Assert.assertEquals;
++
++import org.junit.Test;
++
++public final class CameraSizesTest {
++    private static final int[] WIDTHS = {1280, 160, 640, 320, 800};
++    private static final int[] HEIGHTS = {720, 120, 480, 240, 480};
++
++    @Test
++    public void picksTheExactSizeWhenOffered() {
++        assertEquals(2, CameraSizes.closest(WIDTHS, HEIGHTS, 640, 480));
++    }
++
++    @Test
++    public void picksTheNearestPixelCountOtherwise() {
++        assertEquals(0, CameraSizes.closest(WIDTHS, HEIGHTS, 1280, 960));
++        assertEquals(1, CameraSizes.closest(WIDTHS, HEIGHTS, 100, 100));
++    }
++
++    @Test
++    public void prefersTheWantedShapeBetweenEquallyNearSizes() {
++        assertEquals(1, CameraSizes.closest(new int[] {480, 640}, new int[] {640, 480}, 640, 480));
++    }
++
++    @Test
++    public void skipsUnusableSizesAndReportsNothingToChoose() {
++        assertEquals(1, CameraSizes.closest(new int[] {0, 320}, new int[] {240, 240}, 640, 480));
++        assertEquals(-1, CameraSizes.closest(new int[0], new int[0], 640, 480));
++        assertEquals(-1, CameraSizes.closest(null, null, 640, 480));
++    }
++}
+diff --git a/docs/automation.md b/docs/automation.md
+index a9a6f2e..d47e1fd 100644
+--- a/docs/automation.md
++++ b/docs/automation.md
+@@ -82,5 +82,33 @@ Transitions fade: three seconds to sleep, two seconds to wake. The API reports
+ 
+ `GET /api/v1/automation` reports camera availability, permission, monitoring
+ state, low-resolution preview dimensions, current change score, and the last
+-motion time. It never exposes image data. Frames are processed only in memory
+-and immediately discarded; there is no recording, face recognition, or upload.
++motion time. It never exposes image data. For motion sensing, frames are
++processed only in memory and immediately discarded; there is no recording,
++face recognition, or upload.
++
++### Camera API (off by default)
++
++A separate setting lets paired devices fetch pictures from the camera. It is
++off until the owner turns it on, and while it is off no image leaves the
++Mirror: the three picture routes answer `409`.
++
++```bash
++curl -X PUT http://mirror.local:8787/api/v1/camera \
++  -H 'Authorization: Bearer MIRROR_TOKEN' \
++  -H 'Content-Type: application/json' \
++  -d '{"enabled":true}'
++```
++
++- `GET /api/v1/camera` reports the setting, the camera's state, the preview
++  and still sizes, and the sensor's `orientation` and `facing`. No image.
++- `PUT /api/v1/camera` with `{"enabled": true|false}` changes the setting.
++- `GET /api/v1/camera/frame` returns the newest preview frame as a JPEG
++  (about 640x480, refreshed several times a second). `503` when there is none.
++- `POST /api/v1/camera/still` takes one photograph (about 1280x960) and
++  returns it as a JPEG. It takes a few seconds; the camera restarts afterwards,
++  so motion sensing pauses briefly.
++
++With the setting on, the camera runs even when motion sensing is off, at the
++larger preview size. Pictures are sent as they are, unrotated, over plain HTTP
++to any paired device that asks; the Mirror stores none of them. Turn it on only
++on a network you trust.
+diff --git a/docs/mcp.md b/docs/mcp.md
+index 1c3154d..38ac7a4 100644
+--- a/docs/mcp.md
++++ b/docs/mcp.md
+@@ -128,7 +128,7 @@ runs, use it over the network.
+ | Tool | What it does |
+ |---|---|
+ | `get_state` | Reads the Mirror: its time and zone, whether the display is awake, the widgets and where they are, the background and films, the board, the weather, the moments that show. |
+-| `look` | A picture of what the glass draws now. It never shows the room. |
++| `look` | A picture of what the glass draws now. It never shows the room; the separate camera API is not reachable through MCP. |
+ | `show_moment`, `end_moment` | Puts a countdown, a few large words, a list, a chart or a drawing on the glass for a while, and takes one away early. See [moments](assistant.md#more-than-a-line-moments). |
+ | `say` | One line on the glass now, where the assistant's answers appear, or a small card: the line with up to five rows under it. For up to half a minute. |
+ | `board_add`, `board_update`, `board_remove` | Notes, to-dos and reminders on [the board](board.md). |
+diff --git a/docs/user-guide.md b/docs/user-guide.md
+index f7d38af..5df0fab 100644
+--- a/docs/user-guide.md
++++ b/docs/user-guide.md
+@@ -243,7 +243,8 @@ is still.
+ The IFC6309 MIRROR reports no ambient-light sensor, but its built-in camera can
+ run a 160x120 local motion monitor. It compares luminance changes, immediately
+ discards every frame, and performs no recording, face recognition, or network
+-upload. If camera permission or the camera itself is unavailable, presence
++upload. A separate camera API, off unless you turn it on, lets paired devices
++fetch pictures from the camera; see [automation](automation.md#camera-api-off-by-default). If camera permission or the camera itself is unavailable, presence
+ automation fails open and leaves the display awake inside its schedule.
+ 
+ Sleep fades the display to black over three seconds, dimming the picture and
