@@ -59,6 +59,42 @@ List them in `MIRROR_ICS_URLS` as `Name=URL`, separated by commas or new lines:
 address, `default_destination` is used and only the travel time is shown. Traffic is queried
 only inside the configured morning window.
 
+### Daily brief (local model)
+
+One or two sentences at the top of the page that sum up the day, written by a model running on
+your own hardware through [Ollama](https://ollama.com). It is free, and your calendar never
+leaves your network. Off by default.
+
+1. Install Ollama on the machine that runs this service, or any machine on your network.
+2. Pull a model: `ollama pull gemma3:1b`
+3. In `config.toml`:
+
+   ```
+   [brief]
+   enabled = true
+   model = "gemma3:1b"
+   base_url = "http://localhost:11434"   # or http://<other-machine>:11434
+   ```
+
+Choosing a model: `gemma3:1b` needs roughly 1 to 2 GB of memory and is a reasonable fit for a
+Raspberry Pi 5. On a mini PC or laptop with 8 GB or more, a 4B-class model (for example
+`gemma3:4b`) writes noticeably better and sticks to the facts more reliably. Newer small models
+appear often; anything in the [Ollama library](https://ollama.com/library) works by changing
+`model`. If Ollama runs on another machine, start it with `OLLAMA_HOST=0.0.0.0` so it accepts
+connections from the network.
+
+How it behaves:
+
+- The model is told only what the page already shows (today's events, weather, leave-by time)
+  and is instructed not to add anything. Small models can still get details wrong; the agenda
+  below the brief is always the source of truth.
+- It is written in the background, so the page never waits. The first brief of the day appears
+  on a later refresh: a few seconds on a PC, up to a minute or so on a Pi.
+- It is rewritten only when the date, the calendar, or the forecast meaningfully changes.
+- If Ollama is unreachable, the page simply shows no brief and tries again in 5 minutes.
+- On days with more than 7 events, finished ones are dropped from the list to keep everything
+  on screen.
+
 The secret iCal URLs give read access to your calendar. Keep them in the environment (or an
 untracked `.env` you load yourself), not in `config.toml`.
 
@@ -102,5 +138,4 @@ WantedBy=multi-user.target
 
 ## Next
 
-- A short AI-written brief of the day at the top of the page.
 - Voice questions through the Mirror's microphone and speakers, via Mirror Home's companion server.

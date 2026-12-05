@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from .model import Commute, Event, Weather
 
 SCENARIOS = ("busy", "empty", "down")
+DEMO_BRIEF = "Dentist at 8:30, so leave before 8. Take a rain jacket; the afternoon is busy through school pickup at 5:15."
 
 
 def demo_data(scenario: str, tz: ZoneInfo) -> tuple[datetime, list[Event] | None, Weather | None, Commute | None]:

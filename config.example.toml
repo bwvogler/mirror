@@ -22,3 +22,9 @@ window_end = "11:00"
 [display]
 refresh_seconds = 60
 clock_24h = false
+
+[brief]
+enabled = false                 # a short written summary of the day, from a local model
+base_url = "http://localhost:11434"   # Ollama; point at another machine if the model runs elsewhere
+model = "gemma3:1b"             # any model you have pulled with `ollama pull`
+timeout_seconds = 180

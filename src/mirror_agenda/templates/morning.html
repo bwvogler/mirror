@@ -15,6 +15,10 @@
     <div class="date">{{ date }}</div>
   </div>
 
+  {% if brief %}
+  <div class="brief">{{ brief }}</div>
+  {% endif %}
+
   {% if weather %}
   <div class="weather{% if 'weather' in stale %} stale{% endif %}">
     <span class="temp">{{ weather.temperature|round|int }}&deg;</span>

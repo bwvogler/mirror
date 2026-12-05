@@ -161,3 +161,12 @@ def test_one_failing_calendar_does_not_hide_the_other():
 def test_single_calendar_shows_no_tags():
     html = make_client(healthy, calendars=(CalendarFeed("Me", "https://calendar.test/secret.ics"),)).get("/").text
     assert 'class="tag"' not in html
+
+
+def test_crowded_day_drops_finished_events():
+    def at(hour):
+        return datetime(2026, 12, 7, hour, tzinfo=TZ)
+
+    events = [Event(f"E{hour}", at(hour), at(hour + 1)) for hour in range(6, 16)]
+    rows = build_context(at(9), events, None, None)["rows"]
+    assert [row.title for row in rows] == ["E9", "E10", "E11", "E12", "E13", "E14", "E15"]

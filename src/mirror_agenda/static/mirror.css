@@ -12,7 +12,7 @@ html, body {
   overflow: hidden;
 }
 
-.page { padding: 6vw 7vw; }
+.page { padding: 5vw 7vw; }
 
 .ampm {
   font-size: 0.4em;
@@ -22,28 +22,30 @@ html, body {
   color: #bbb;
 }
 
-.clock { font-size: 22vw; font-weight: 100; line-height: 1; letter-spacing: -0.02em; }
+.clock { font-size: 19vw; font-weight: 100; line-height: 1; letter-spacing: -0.02em; }
 .clock .ampm { font-size: 0.22em; font-weight: 300; }
 .date { font-size: 4.6vw; color: #ddd; margin-top: 1.5vw; }
 
-.weather { margin-top: 6vw; overflow: hidden; }
+.brief { margin-top: 4vw; font-size: 4.2vw; line-height: 1.35; color: #eee; }
+
+.weather { margin-top: 4.5vw; overflow: hidden; }
 .weather .temp { float: left; font-size: 13vw; font-weight: 100; line-height: 1; margin-right: 4vw; }
 .weather .wx { display: block; overflow: hidden; padding-top: 1.4vw; }
 .weather .wx-line { display: block; font-size: 5vw; }
 .weather .wx-sub { display: block; font-size: 3.8vw; color: #bbb; margin-top: 0.8vw; }
 
-.commute { margin-top: 6vw; padding: 3vw 0; border-top: 1px solid #555; border-bottom: 1px solid #555; }
+.commute { margin-top: 4.5vw; padding: 2.6vw 0; border-top: 1px solid #555; border-bottom: 1px solid #555; }
 .commute .leave { font-size: 7vw; }
 .commute .leave strong { font-weight: 500; }
 .commute .leave-sub { font-size: 3.8vw; color: #bbb; margin-top: 0.8vw; }
 .commute.late .leave strong { color: #ffb4a8; }
 
-.agenda { margin-top: 6vw; }
+.agenda { margin-top: 4.5vw; }
 .allday { margin-bottom: 3vw; font-size: 3.6vw; color: #ddd; }
 .allday .chip { display: inline-block; border: 1px solid #777; border-radius: 3vw; padding: 0.8vw 2.4vw; margin: 0 1.6vw 1.6vw 0; }
 
 table.events { border-collapse: collapse; width: 100%; }
-table.events td { vertical-align: top; padding: 1.8vw 0; }
+table.events td { vertical-align: top; padding: 1.5vw 0; }
 td.when { width: 23vw; font-size: 5vw; white-space: nowrap; color: #ddd; }
 td.what .title { font-size: 5vw; }
 td.what .where { font-size: 3.4vw; color: #aaa; margin-top: 0.6vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60vw; }

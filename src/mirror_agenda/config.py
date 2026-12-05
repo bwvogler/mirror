@@ -50,6 +50,14 @@ class CommuteConfig:
 
 
 @dataclass(frozen=True)
+class BriefConfig:
+    enabled: bool = False
+    base_url: str = "http://localhost:11434"  # Ollama
+    model: str = "gemma3:1b"
+    timeout_seconds: int = 180
+
+
+@dataclass(frozen=True)
 class Config:
     timezone: str = "UTC"
     units: str = "imperial"
@@ -58,6 +66,7 @@ class Config:
     longitude: float = 0.0
     calendars: tuple[CalendarFeed, ...] = ()
     commute: CommuteConfig = field(default_factory=CommuteConfig)
+    brief: BriefConfig = field(default_factory=BriefConfig)
     refresh_seconds: int = 60
     clock_24h: bool = False
 
@@ -84,6 +93,7 @@ def load_config(path: str | Path | None = None, env: dict[str, str] | None = Non
     location = data.get("location", {})
     commute = data.get("commute", {})
     display = data.get("display", {})
+    brief = data.get("brief", {})
 
     units = data.get("units", "imperial")
     if units not in ("imperial", "metric"):
@@ -105,6 +115,12 @@ def load_config(path: str | Path | None = None, env: dict[str, str] | None = Non
             window_start=_parse_time(commute.get("window_start", "05:00")),
             window_end=_parse_time(commute.get("window_end", "11:00")),
             api_key=env.get("GOOGLE_ROUTES_API_KEY", ""),
+        ),
+        brief=BriefConfig(
+            enabled=bool(brief.get("enabled", False)),
+            base_url=brief.get("base_url", "http://localhost:11434"),
+            model=brief.get("model", "gemma3:1b"),
+            timeout_seconds=int(brief.get("timeout_seconds", 180)),
         ),
         refresh_seconds=max(15, int(display.get("refresh_seconds", 60))),
         clock_24h=bool(display.get("clock_24h", False)),

@@ -23,6 +23,9 @@ def fmt_date(value: datetime) -> str:
     return f"{value.strftime('%A')}, {value.strftime('%B')} {value.day}"
 
 
+MAX_ROWS = 7  # what fits on the panel under the brief, weather and commute
+
+
 @dataclass(frozen=True)
 class Row:
     time: str
@@ -49,6 +52,7 @@ def build_context(
     location_name: str = "",
     stale: frozenset[str] = frozenset(),
     show_tags: bool = False,
+    brief: str = "",
 ) -> dict:
     today_start, today_end = day_bounds(now)
     tomorrow_end = today_end + timedelta(days=1)
@@ -88,6 +92,10 @@ def build_context(
         elif tomorrow is None and not event.all_day and today_end <= event.start < tomorrow_end:
             tomorrow = event
 
+    # On a crowded day, finished events give up their space.
+    if len(rows) > MAX_ROWS:
+        rows = [row for row in rows if row.state != "past"][:MAX_ROWS]
+
     remaining = any(row.state != "past" for row in rows)
     show_tomorrow = tomorrow is not None and (now.hour >= 18 or not remaining)
 
@@ -113,4 +121,5 @@ def build_context(
         "tomorrow_title": tomorrow.title if show_tomorrow else "",
         "tomorrow_tag": tag(tomorrow) if show_tomorrow else "",
         "stale": stale,
+        "brief": brief,
     }
