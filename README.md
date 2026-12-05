@@ -9,7 +9,8 @@ The Mirror's own computer keeps running Android and shows this page full-screen 
 community [Mirror Home](https://github.com/TimStewartJ/lululemon-mirror-repurpose) app. This repo
 is only the page: a small web service you run on any always-on machine on your Wi-Fi.
 
-- **Getting the Mirror to display it:** [docs/hardware-setup.md](docs/hardware-setup.md)
+- **Start here:** [docs/runbook.md](docs/runbook.md) walks through the whole setup in order, with a check after each step, plus upkeep and troubleshooting.
+- **Mirror takeover details:** [docs/hardware-setup.md](docs/hardware-setup.md)
 - **Status:** the service is tested; it has not yet been tried on a real Mirror.
 
 ## Run it
