@@ -22,14 +22,14 @@ def demo_data(scenario: str, tz: ZoneInfo) -> tuple[datetime, list[Event] | None
     if scenario == "empty":
         return now, [], weather, None
     events = [
-        Event("Trash pickup", at(0), at(0, plus_days=1), all_day=True),
-        Event("Gym", at(6), at(6, 45)),
-        Event("Dentist", at(8, 30), at(9, 15), location="450 Sutter St, San Francisco"),
-        Event("Team standup", at(10), at(10, 30), location="https://meet.google.com/abc-defg-hij"),
-        Event("Lunch with Sam", at(12, 30), at(13, 30), location="Tartine Manufactory"),
-        Event("Design review", at(15), at(16)),
-        Event("School pickup", at(17, 15), at(17, 45)),
-        Event("Flight to Seattle", at(8, 5, plus_days=1), at(10, 20, plus_days=1)),
+        Event("Trash pickup", at(0), at(0, plus_days=1), all_day=True, calendar="Family"),
+        Event("Gym", at(6), at(6, 45), calendar="Me"),
+        Event("Dentist", at(8, 30), at(9, 15), location="450 Sutter St, San Francisco", calendar="Me"),
+        Event("Team standup", at(10), at(10, 30), location="https://meet.google.com/abc-defg-hij", calendar="Me"),
+        Event("Lunch with Sam", at(12, 30), at(13, 30), location="Tartine Manufactory", calendar="Me"),
+        Event("Design review", at(15), at(16), calendar="Me"),
+        Event("School pickup", at(17, 15), at(17, 45), calendar="Family"),
+        Event("Flight to Seattle", at(8, 5, plus_days=1), at(10, 20, plus_days=1), calendar="Family"),
     ]
     commute = Commute("450 Sutter St, San Francisco", minutes=24, leave_by=at(7, 56), event_title="Dentist")
     return now, events, weather, commute

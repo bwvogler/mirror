@@ -44,7 +44,7 @@
     <div class="notice">Calendar unavailable</div>
     {% else %}
       {% if all_day %}
-      <div class="allday">{% for title in all_day %}<span>{{ title }}</span>{% endfor %}</div>
+      <div class="allday">{% for title, tag in all_day %}<span class="chip">{{ title }}{% if tag %}<span class="tag">{{ tag }}</span>{% endif %}</span>{% endfor %}</div>
       {% endif %}
       {% if rows %}
       <table class="events">
@@ -52,7 +52,7 @@
         <tr class="{{ row.state }}">
           <td class="when">{{ row.time }}<span class="ampm">{{ row.ampm }}</span></td>
           <td class="what">
-            <div class="title">{{ row.title }}</div>
+            <div class="title">{{ row.title }}{% if row.tag %}<span class="tag">{{ row.tag }}</span>{% endif %}</div>
             {% if row.location and row.state != 'past' %}<div class="where">{{ row.location }}</div>{% endif %}
           </td>
         </tr>
@@ -62,7 +62,7 @@
       <div class="notice">Nothing scheduled today</div>
       {% endif %}
       {% if tomorrow_title %}
-      <div class="tomorrow">Tomorrow &middot; {{ tomorrow_time }}<span class="ampm">{{ tomorrow_ampm }}</span> {{ tomorrow_title }}</div>
+      <div class="tomorrow">Tomorrow &middot; {{ tomorrow_time }}<span class="ampm">{{ tomorrow_ampm }}</span> {{ tomorrow_title }}{% if tomorrow_tag %}<span class="tag">{{ tomorrow_tag }}</span>{% endif %}</div>
       {% endif %}
     {% endif %}
   </div>

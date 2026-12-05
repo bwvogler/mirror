@@ -7,6 +7,7 @@ import httpx
 import icalendar
 import recurring_ical_events
 
+from ..config import CalendarFeed
 from ..model import Event
 
 
@@ -17,7 +18,9 @@ def _to_local(value: date | datetime, tz: ZoneInfo) -> datetime:
     return datetime.combine(value, time.min, tzinfo=tz)
 
 
-def parse_events(ics_text: str, start: datetime, end: datetime, tz: ZoneInfo) -> list[Event]:
+def parse_events(
+    ics_text: str, start: datetime, end: datetime, tz: ZoneInfo, calendar_name: str = ""
+) -> list[Event]:
     """Return events overlapping [start, end), with recurrences expanded."""
     calendar = icalendar.Calendar.from_ical(ics_text)
     events: list[Event] = []
@@ -40,17 +43,32 @@ def parse_events(ics_text: str, start: datetime, end: datetime, tz: ZoneInfo) ->
                 end=ev_end,
                 all_day=all_day,
                 location=str(item.get("LOCATION", "")).strip(),
+                calendar=calendar_name,
             )
         )
     return events
 
 
-def fetch_events(
-    urls: tuple[str, ...], start: datetime, end: datetime, tz: ZoneInfo, client: httpx.Client
+def fetch_feed(
+    feed: CalendarFeed, start: datetime, end: datetime, tz: ZoneInfo, client: httpx.Client
 ) -> list[Event]:
-    events: set[Event] = set()  # set: the same event can appear in several calendars
-    for url in urls:
-        response = client.get(url, follow_redirects=True)
-        response.raise_for_status()
-        events.update(parse_events(response.text, start, end, tz))
-    return sorted(events, key=lambda e: (e.start, e.end, e.title))
+    response = client.get(feed.url, follow_redirects=True)
+    response.raise_for_status()
+    return parse_events(response.text, start, end, tz, feed.name)
+
+
+def merge(events_per_feed: list[list[Event]]) -> list[Event]:
+    """Combine feeds in priority order. An invite that appears in several calendars
+    (same title, start and end) is kept once, from the first calendar listed."""
+    seen: set[tuple] = set()
+    merged: list[Event] = []
+    for events in events_per_feed:
+        fresh = []
+        for event in events:
+            key = (event.title, event.start, event.end, event.all_day)
+            if key not in seen:
+                fresh.append((key, event))
+        # Add keys after the pass so repeats inside one calendar are all kept.
+        seen.update(key for key, _ in fresh)
+        merged.extend(event for _, event in fresh)
+    return sorted(merged, key=lambda e: (e.start, e.end, e.title))

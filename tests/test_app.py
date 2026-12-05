@@ -7,7 +7,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from mirror_agenda.app import create_app
-from mirror_agenda.config import CommuteConfig, Config
+from mirror_agenda.config import CalendarFeed, CommuteConfig, Config
 from mirror_agenda.model import Event
 from mirror_agenda.page import build_context
 
@@ -37,9 +37,11 @@ def make_client(handler, **overrides):
         timezone="America/Los_Angeles",
         latitude=37.77,
         longitude=-122.42,
-        calendar_urls=("https://calendar.test/secret.ics",),
-        commute=CommuteConfig(origin="Home", api_key="key"),
-        **overrides,
+        **{
+            "calendars": (CalendarFeed("", "https://calendar.test/secret.ics"),),
+            "commute": CommuteConfig(origin="Home", api_key="key"),
+            **overrides,
+        },
     )
     app = create_app(
         config,
@@ -124,3 +126,38 @@ def test_assets_avoid_features_missing_in_old_webviews():
     script = re.search(r"<script>(.*?)</script>", html, re.S).group(1)
     for banned in ("=>", "let ", "const ", "`", "fetch(", "async ", "class "):
         assert banned not in script, banned
+
+
+SWIM_ICS = ICS.replace("UID:1", "UID:2").replace("Dentist <b>&", "Swim lesson").replace("T163000Z", "T230000Z").replace(
+    "T171500Z", "T233000Z"
+)
+TWO_FEEDS = (CalendarFeed("Me", "https://calendar.test/secret.ics"), CalendarFeed("Family", "https://family.test/f.ics"))
+
+
+def test_two_calendars_are_merged_and_tagged():
+    def handler(request):
+        if request.url.host == "family.test":
+            return httpx.Response(200, text=SWIM_ICS)
+        return healthy(request)
+
+    html = make_client(handler, calendars=TWO_FEEDS).get("/").text
+    assert 'Swim lesson<span class="tag">Family</span>' in html
+    assert '<span class="tag">Me</span>' in html
+    assert "showing older data" not in html
+
+
+def test_one_failing_calendar_does_not_hide_the_other():
+    def handler(request):
+        if request.url.host == "family.test":
+            return httpx.Response(500)
+        return healthy(request)
+
+    html = make_client(handler, calendars=TWO_FEEDS).get("/").text
+    assert "450 Sutter St" in html
+    assert "Calendar unavailable" not in html
+    assert "showing older data" in html
+
+
+def test_single_calendar_shows_no_tags():
+    html = make_client(healthy, calendars=(CalendarFeed("Me", "https://calendar.test/secret.ics"),)).get("/").text
+    assert 'class="tag"' not in html

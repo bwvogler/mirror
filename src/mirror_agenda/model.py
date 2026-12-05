@@ -11,6 +11,7 @@ class Event:
     end: datetime
     all_day: bool = False
     location: str = ""
+    calendar: str = ""  # name of the calendar it came from, if named
 
 
 @dataclass(frozen=True)

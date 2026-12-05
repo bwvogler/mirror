@@ -1,11 +1,37 @@
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from dataclasses import dataclass, field
 from datetime import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
+
+
+@dataclass(frozen=True)
+class CalendarFeed:
+    name: str  # shown as a tag on the page; empty for an unnamed feed
+    url: str
+
+
+def parse_feeds(value: str) -> tuple[CalendarFeed, ...]:
+    """Parse "Name=https://..., https://..." (commas or newlines between entries)."""
+    feeds = []
+    for entry in re.split(r"[,\n]", value):
+        entry = entry.strip()
+        if not entry:
+            continue
+        name, sep, url = entry.partition("=")
+        # A "=" inside a bare URL's query string is not a name separator.
+        if sep and not name.strip().lower().startswith(("http:", "https:", "webcal:")):
+            feeds.append(CalendarFeed(name.strip(), url.strip()))
+        else:
+            feeds.append(CalendarFeed("", entry))
+    for feed in feeds:
+        if not feed.url.lower().startswith(("http://", "https://")):
+            raise ValueError(f"calendar {feed.name or '(unnamed)'}: expected an http(s) URL")
+    return tuple(feeds)
 
 
 @dataclass(frozen=True)
@@ -30,10 +56,14 @@ class Config:
     location_name: str = ""
     latitude: float = 0.0
     longitude: float = 0.0
-    calendar_urls: tuple[str, ...] = ()
+    calendars: tuple[CalendarFeed, ...] = ()
     commute: CommuteConfig = field(default_factory=CommuteConfig)
     refresh_seconds: int = 60
     clock_24h: bool = False
+
+    @property
+    def show_calendar_tags(self) -> bool:
+        return len(self.calendars) > 1 and any(feed.name for feed in self.calendars)
 
     @property
     def tz(self) -> ZoneInfo:
@@ -54,7 +84,6 @@ def load_config(path: str | Path | None = None, env: dict[str, str] | None = Non
     location = data.get("location", {})
     commute = data.get("commute", {})
     display = data.get("display", {})
-    urls = [u.strip() for u in env.get("MIRROR_ICS_URLS", "").split(",") if u.strip()]
 
     units = data.get("units", "imperial")
     if units not in ("imperial", "metric"):
@@ -67,7 +96,7 @@ def load_config(path: str | Path | None = None, env: dict[str, str] | None = Non
         location_name=location.get("name", ""),
         latitude=float(location.get("latitude", 0.0)),
         longitude=float(location.get("longitude", 0.0)),
-        calendar_urls=tuple(urls),
+        calendars=parse_feeds(env.get("MIRROR_ICS_URLS", "")),
         commute=CommuteConfig(
             origin=commute.get("origin", ""),
             default_destination=commute.get("default_destination", ""),

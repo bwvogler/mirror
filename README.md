@@ -28,15 +28,31 @@ browser window to a tall portrait shape; the layout scales with width.
 
 ```
 cp config.example.toml config.toml           # timezone, location, home address
-export MIRROR_ICS_URLS="https://calendar.google.com/calendar/ical/.../basic.ics"
+export MIRROR_ICS_URLS="Me=https://calendar.google.com/calendar/ical/.../basic.ics,Family=https://calendar.google.com/calendar/ical/.../basic.ics"
 export GOOGLE_ROUTES_API_KEY="..."           # optional
 ```
 
 | What | Source | Needs |
 | --- | --- | --- |
-| Calendar | iCal feeds, recurrences expanded | One or more secret iCal URLs, comma-separated. In Google Calendar: Settings > your calendar > "Secret address in iCal format". Some work accounts disable this. |
+| Calendar | iCal feeds, recurrences expanded | One secret iCal URL per calendar (see below). |
 | Weather | [Open-Meteo](https://open-meteo.com) | Latitude and longitude in `config.toml`. No key. |
 | Commute | Google Routes API | A home address in `config.toml` and an API key. Without the key the line is hidden. |
+
+### Calendars
+
+Each Google calendar has its own secret link: in Google Calendar on the web, **Settings >
+(pick the calendar under "Settings for my calendars") > Integrate calendar > Secret address in
+iCal format**. This works for calendars in different Google accounts and for shared calendars
+you own or manage. Some work accounts disable it. To check a link, open it in a browser: it
+should download an `.ics` file.
+
+List them in `MIRROR_ICS_URLS` as `Name=URL`, separated by commas or new lines:
+
+- With two or more calendars, the name appears as a small tag beside each event. A bare URL
+  with no `Name=` is merged in untagged.
+- An invite that shows up in several calendars (same title, start and end) is listed once,
+  tagged with whichever calendar comes first in the list.
+- If one calendar cannot be fetched, the others still show.
 
 "Leave by" is the start of your first upcoming in-person event, minus live travel time, minus
 `buffer_minutes`. Events whose location is a meeting link are ignored; if the next event has no
@@ -51,7 +67,7 @@ used by the page to decide when to reload.
 
 ## Behaviour worth knowing
 
-- Each source is cached (calendar 5 min, weather 15 min, commute 5 min). If a source fails, the
+- Each source is cached (each calendar 5 min, weather 15 min, commute 5 min). If a source fails, the
   last good data stays up, slightly dimmed, with "showing older data" in the corner.
 - The page reloads itself every `refresh_seconds`, but only after the server answers, so a
   server outage leaves the last page on screen instead of a browser error.

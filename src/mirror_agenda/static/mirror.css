@@ -40,13 +40,28 @@ html, body {
 
 .agenda { margin-top: 6vw; }
 .allday { margin-bottom: 3vw; font-size: 3.6vw; color: #ddd; }
-.allday span { display: inline-block; border: 1px solid #777; border-radius: 3vw; padding: 0.8vw 2.4vw; margin: 0 1.6vw 1.6vw 0; }
+.allday .chip { display: inline-block; border: 1px solid #777; border-radius: 3vw; padding: 0.8vw 2.4vw; margin: 0 1.6vw 1.6vw 0; }
 
 table.events { border-collapse: collapse; width: 100%; }
 table.events td { vertical-align: top; padding: 1.8vw 0; }
 td.when { width: 23vw; font-size: 5vw; white-space: nowrap; color: #ddd; }
 td.what .title { font-size: 5vw; }
 td.what .where { font-size: 3.4vw; color: #aaa; margin-top: 0.6vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60vw; }
+
+/* Which calendar an event is from. */
+.tag {
+  display: inline-block;
+  margin-left: 0.7em;
+  font-size: 0.5em;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #999;
+  white-space: nowrap;
+  vertical-align: 0.25em;
+}
+.allday .tag, .tomorrow .tag { font-size: 0.7em; vertical-align: 0.1em; }
+tr.past .tag { color: #555; }
 
 tr.past td { color: #666; }
 tr.past .ampm { color: #555; }

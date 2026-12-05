@@ -1,7 +1,8 @@
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from mirror_agenda.sources.calendar import parse_events
+from mirror_agenda.model import Event
+from mirror_agenda.sources.calendar import merge, parse_events
 
 TZ = ZoneInfo("America/Los_Angeles")
 
@@ -84,3 +85,23 @@ def test_recurrence_keeps_wall_time_across_dst_change():
     before = events_on(2026, 11, 2)["Standup"].start
     after = events_on(2026, 12, 7)["Standup"].start
     assert before.hour == after.hour == 9
+
+
+def test_events_are_stamped_with_calendar_name():
+    start = datetime(2026, 12, 7, tzinfo=TZ)
+    found = parse_events(ICS, start, start + timedelta(days=1), TZ, "Family")
+    assert found and all(e.calendar == "Family" for e in found)
+
+
+def test_merge_keeps_shared_invite_once_from_first_calendar():
+    def at(hour):
+        return datetime(2026, 12, 7, hour, tzinfo=TZ)
+
+    family = [Event("Dinner", at(18), at(19), calendar="Family"), Event("Swim", at(9), at(10), calendar="Family")]
+    mine = [Event("Dinner", at(18), at(19), calendar="Me"), Event("Swim", at(15), at(16), calendar="Me")]
+    merged = merge([family, mine])
+    assert [(e.title, e.start.hour, e.calendar) for e in merged] == [
+        ("Swim", 9, "Family"),
+        ("Swim", 15, "Me"),
+        ("Dinner", 18, "Family"),
+    ]

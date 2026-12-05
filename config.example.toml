@@ -1,6 +1,6 @@
 # Copy to config.toml and edit. Secrets go in environment variables, not here:
-#   MIRROR_ICS_URLS         comma-separated secret iCal URLs (Google Calendar:
-#                           Settings > your calendar > "Secret address in iCal format")
+#   MIRROR_ICS_URLS         one secret iCal URL per calendar, as Name=URL, comma-separated,
+#                           e.g. "Me=https://...,Family=https://..." (see README, Calendars)
 #   GOOGLE_ROUTES_API_KEY   optional; without it the commute line is hidden
 
 timezone = "America/Los_Angeles"

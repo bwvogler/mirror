@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from mirror_agenda.cache import TTLCache
-from mirror_agenda.config import CommuteConfig, load_config
+from mirror_agenda.config import CalendarFeed, CommuteConfig, load_config, parse_feeds
 from mirror_agenda.model import Event
 from mirror_agenda.sources import commute
 from mirror_agenda.sources.weather import parse_weather
@@ -133,7 +133,8 @@ def test_load_config(tmp_path):
         '[commute]\norigin = "Home"\nwindow_end = "10:30"\n'
     )
     cfg = load_config(path, env={"MIRROR_ICS_URLS": "https://a/x.ics, https://b/y.ics", "GOOGLE_ROUTES_API_KEY": "k"})
-    assert cfg.calendar_urls == ("https://a/x.ics", "https://b/y.ics")
+    assert cfg.calendars == (CalendarFeed("", "https://a/x.ics"), CalendarFeed("", "https://b/y.ics"))
+    assert not cfg.show_calendar_tags
     assert cfg.commute.enabled and cfg.commute.window_end == time(10, 30)
     assert cfg.units == "metric" and cfg.tz.key == "Europe/Zurich"
 
@@ -143,3 +144,25 @@ def test_load_config_rejects_bad_units(tmp_path):
     path.write_text('units = "kelvin"\n')
     with pytest.raises(ValueError):
         load_config(path, env={})
+
+
+def test_parse_feeds_named_bare_and_newline_separated():
+    feeds = parse_feeds("Family = https://a/x.ics,\nhttps://b/y.ics?key=abc\n Me=https://c/z.ics?k=v ,")
+    assert feeds == (
+        CalendarFeed("Family", "https://a/x.ics"),
+        CalendarFeed("", "https://b/y.ics?key=abc"),
+        CalendarFeed("Me", "https://c/z.ics?k=v"),
+    )
+
+
+def test_parse_feeds_rejects_non_url():
+    with pytest.raises(ValueError):
+        parse_feeds("Family=not-a-url")
+
+
+def test_tags_shown_only_with_several_calendars_and_a_name(tmp_path):
+    def cfg(urls):
+        return load_config(tmp_path / "missing.toml", env={"MIRROR_ICS_URLS": urls})
+
+    assert cfg("Family=https://a/x.ics,Me=https://b/y.ics").show_calendar_tags
+    assert not cfg("Family=https://a/x.ics").show_calendar_tags

@@ -36,7 +36,9 @@ def create_app(
     app = FastAPI(title="mirror-agenda", docs_url=None, redoc_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
-    def render(request: Request, now: datetime, events, weather_now, trip, stale=frozenset()) -> HTMLResponse:
+    def render(
+        request: Request, now: datetime, events, weather_now, trip, stale=frozenset(), show_tags=None
+    ) -> HTMLResponse:
         context = build_context(
             now,
             events,
@@ -46,6 +48,7 @@ def create_app(
             refresh_seconds=config.refresh_seconds,
             location_name=config.location_name,
             stale=stale,
+            show_tags=config.show_calendar_tags if show_tags is None else show_tags,
         )
         response = templates.TemplateResponse(request, "morning.html", context)
         response.headers["Cache-Control"] = "no-store"
@@ -56,18 +59,19 @@ def create_app(
         start, end = day_bounds(now)
         end += timedelta(days=1)  # include tomorrow for the evening preview
 
-        events = None
-        if config.calendar_urls:
+        # Each calendar is cached on its own, so one broken feed does not hide the others.
+        per_feed = []
+        for index, feed in enumerate(config.calendars):
             got = cache.get(
-                f"calendar:{start.date()}",
-                lambda: calendar.fetch_events(config.calendar_urls, start, end, config.tz, client),
+                f"calendar:{index}:{start.date()}",
+                lambda feed=feed: calendar.fetch_feed(feed, start, end, config.tz, client),
                 CALENDAR_TTL,
             )
-            events = got.value
+            if got.value is not None:
+                per_feed.append(got.value)
             if got.stale:
                 stale.add("calendar")
-        else:
-            events = []
+        events = calendar.merge(per_feed) if per_feed or not config.calendars else None
 
         got = cache.get(
             "weather",
@@ -115,7 +119,7 @@ def create_app(
             raise HTTPException(400, f"scenario must be one of {', '.join(SCENARIOS)}")
         now, events, weather_now, trip = demo_data(scenario, config.tz)
         stale = frozenset({"calendar", "weather"}) if scenario == "down" else frozenset()
-        return render(request, now, events, weather_now, trip, stale)
+        return render(request, now, events, weather_now, trip, stale, show_tags=True)
 
     @app.get("/healthz")
     def healthz():
