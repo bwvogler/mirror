@@ -1,0 +1,32 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+
+
+@dataclass(frozen=True)
+class Event:
+    title: str
+    start: datetime  # timezone-aware, in the display timezone
+    end: datetime
+    all_day: bool = False
+    location: str = ""
+
+
+@dataclass(frozen=True)
+class Weather:
+    temperature: float
+    feels_like: float
+    description: str
+    high: float
+    low: float
+    rain_chance: int | None  # percent
+    unit: str  # "F" or "C"
+
+
+@dataclass(frozen=True)
+class Commute:
+    destination: str
+    minutes: int
+    leave_by: datetime | None  # None when not tied to an event
+    event_title: str = ""

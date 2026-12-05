@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<noscript><meta http-equiv="refresh" content="{{ refresh_seconds }}"></noscript>
+<title>Morning</title>
+<link rel="stylesheet" href="/static/mirror.css">
+</head>
+<body>
+<div class="page">
+
+  <div class="top">
+    <div class="clock"><span id="clock" data-wall-ms="{{ wall_ms }}" data-24h="{{ 1 if clock_24h else 0 }}">{{ clock }}</span><span class="ampm" id="ampm">{{ clock_ampm }}</span></div>
+    <div class="date">{{ date }}</div>
+  </div>
+
+  {% if weather %}
+  <div class="weather{% if 'weather' in stale %} stale{% endif %}">
+    <span class="temp">{{ weather.temperature|round|int }}&deg;</span>
+    <span class="wx">
+      <span class="wx-line">{{ weather.description }}</span>
+      <span class="wx-sub">{{ weather.high|round|int }}&deg; / {{ weather.low|round|int }}&deg;{% if weather.rain_chance is not none %} &middot; {{ weather.rain_chance }}% rain{% endif %}</span>
+    </span>
+  </div>
+  {% else %}
+  <div class="notice">Weather unavailable</div>
+  {% endif %}
+
+  {% if commute %}
+  <div class="commute{% if leave_late %} late{% endif %}{% if 'commute' in stale %} stale{% endif %}">
+    {% if leave_by %}
+    <div class="leave">Leave by <strong>{{ leave_by }}</strong><span class="ampm">{{ leave_by_ampm }}</span></div>
+    <div class="leave-sub">{{ commute.minutes }} min to {{ commute.event_title }}</div>
+    {% else %}
+    <div class="leave"><strong>{{ commute.minutes }}</strong> min</div>
+    <div class="leave-sub">to {{ commute.destination }}</div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="agenda{% if 'calendar' in stale %} stale{% endif %}">
+    {% if not calendar_ok %}
+    <div class="notice">Calendar unavailable</div>
+    {% else %}
+      {% if all_day %}
+      <div class="allday">{% for title in all_day %}<span>{{ title }}</span>{% endfor %}</div>
+      {% endif %}
+      {% if rows %}
+      <table class="events">
+        {% for row in rows %}
+        <tr class="{{ row.state }}">
+          <td class="when">{{ row.time }}<span class="ampm">{{ row.ampm }}</span></td>
+          <td class="what">
+            <div class="title">{{ row.title }}</div>
+            {% if row.location and row.state != 'past' %}<div class="where">{{ row.location }}</div>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </table>
+      {% elif not all_day %}
+      <div class="notice">Nothing scheduled today</div>
+      {% endif %}
+      {% if tomorrow_title %}
+      <div class="tomorrow">Tomorrow &middot; {{ tomorrow_time }}<span class="ampm">{{ tomorrow_ampm }}</span> {{ tomorrow_title }}</div>
+      {% endif %}
+    {% endif %}
+  </div>
+
+  <div class="status" id="status">{% if stale %}showing older data{% endif %}</div>
+</div>
+<script>
+/* ES5 only: the mirror's WebView is old. */
+(function () {
+  var clock = document.getElementById('clock');
+  var ampm = document.getElementById('ampm');
+  var status = document.getElementById('status');
+  var wallStart = parseInt(clock.getAttribute('data-wall-ms'), 10);
+  var is24 = clock.getAttribute('data-24h') === '1';
+  var loaded = new Date().getTime();
+
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+
+  function tick() {
+    var d = new Date(wallStart + (new Date().getTime() - loaded));
+    var h = d.getUTCHours();
+    var m = d.getUTCMinutes();
+    if (is24) {
+      clock.innerHTML = pad(h) + ':' + pad(m);
+    } else {
+      clock.innerHTML = (h % 12 || 12) + ':' + pad(m);
+      ampm.innerHTML = h < 12 ? 'am' : 'pm';
+    }
+  }
+
+  /* Reload only when the server answers, so an outage never leaves an error page. */
+  function refresh() {
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', '/healthz', true);
+    xhr.timeout = 8000;
+    xhr.onload = function () {
+      if (xhr.status === 200) { window.location.reload(true); } else { offline(); }
+    };
+    xhr.onerror = offline;
+    xhr.ontimeout = offline;
+    xhr.send();
+  }
+
+  function offline() { status.innerHTML = 'offline, retrying'; }
+
+  setInterval(tick, 1000);
+  setInterval(refresh, {{ refresh_seconds }} * 1000);
+})();
+</script>
+</body>
+</html>

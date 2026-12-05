@@ -1,0 +1,24 @@
+# Copy to config.toml and edit. Secrets go in environment variables, not here:
+#   MIRROR_ICS_URLS         comma-separated secret iCal URLs (Google Calendar:
+#                           Settings > your calendar > "Secret address in iCal format")
+#   GOOGLE_ROUTES_API_KEY   optional; without it the commute line is hidden
+
+timezone = "America/Los_Angeles"
+units = "imperial"            # "imperial" (F) or "metric" (C)
+
+[location]
+name = "Home"
+latitude = 37.7749
+longitude = -122.4194
+
+[commute]
+origin = ""                   # home address; empty disables commute
+default_destination = ""      # used when the first event has no usable location
+buffer_minutes = 10           # added on top of travel time for "leave by"
+mode = "DRIVE"                # DRIVE, TRANSIT, BICYCLE, WALK
+window_start = "05:00"        # only query traffic inside this window
+window_end = "11:00"
+
+[display]
+refresh_seconds = 60
+clock_24h = false

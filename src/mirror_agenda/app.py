@@ -1,0 +1,124 @@
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Callable
+
+import httpx
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from .cache import TTLCache
+from .config import Config, load_config
+from .demo import SCENARIOS, demo_data
+from .page import build_context, day_bounds
+from .sources import calendar, commute, weather
+
+HERE = Path(__file__).parent
+CALENDAR_TTL = 300
+WEATHER_TTL = 900
+COMMUTE_TTL = 300
+
+
+def create_app(
+    config: Config | None = None,
+    client: httpx.Client | None = None,
+    clock: Callable[[], datetime] | None = None,
+) -> FastAPI:
+    config = config or load_config()
+    client = client or httpx.Client(timeout=10)
+    clock = clock or (lambda: datetime.now(config.tz))
+    cache = TTLCache()
+    templates = Jinja2Templates(directory=HERE / "templates")
+
+    app = FastAPI(title="mirror-agenda", docs_url=None, redoc_url=None)
+    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+
+    def render(request: Request, now: datetime, events, weather_now, trip, stale=frozenset()) -> HTMLResponse:
+        context = build_context(
+            now,
+            events,
+            weather_now,
+            trip,
+            clock_24h=config.clock_24h,
+            refresh_seconds=config.refresh_seconds,
+            location_name=config.location_name,
+            stale=stale,
+        )
+        response = templates.TemplateResponse(request, "morning.html", context)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    def live_page(request: Request, now: datetime) -> HTMLResponse:
+        stale: set[str] = set()
+        start, end = day_bounds(now)
+        end += timedelta(days=1)  # include tomorrow for the evening preview
+
+        events = None
+        if config.calendar_urls:
+            got = cache.get(
+                f"calendar:{start.date()}",
+                lambda: calendar.fetch_events(config.calendar_urls, start, end, config.tz, client),
+                CALENDAR_TTL,
+            )
+            events = got.value
+            if got.stale:
+                stale.add("calendar")
+        else:
+            events = []
+
+        got = cache.get(
+            "weather",
+            lambda: weather.fetch_weather(config.latitude, config.longitude, config.timezone, config.units, client),
+            WEATHER_TTL,
+        )
+        weather_now = got.value
+        if got.stale:
+            stale.add("weather")
+
+        trip = None
+        if config.commute.enabled and commute.in_window(now, config.commute):
+            target = commute.pick_target(events or [], now, config.commute)
+            if target:
+                destination, event = target
+                got = cache.get(
+                    f"commute:{destination}",
+                    lambda: commute.fetch_minutes(destination, config.commute, client),
+                    COMMUTE_TTL,
+                )
+                if got.value is not None:
+                    trip = commute.build_commute(destination, event, got.value, config.commute)
+                if got.stale:
+                    stale.add("commute")
+
+        return render(request, now, events, weather_now, trip, frozenset(stale))
+
+    @app.get("/", response_class=HTMLResponse)
+    def index(request: Request):
+        return live_page(request, clock())
+
+    @app.get("/preview", response_class=HTMLResponse)
+    def preview(request: Request, at: str):
+        """Render the live page as it would look at another time, e.g. ?at=2026-12-07T07:15"""
+        try:
+            when = datetime.fromisoformat(at)
+        except ValueError:
+            raise HTTPException(400, "at must be an ISO date-time, e.g. 2026-12-07T07:15")
+        when = when.replace(tzinfo=config.tz) if when.tzinfo is None else when.astimezone(config.tz)
+        return live_page(request, when)
+
+    @app.get("/demo", response_class=HTMLResponse)
+    def demo(request: Request, scenario: str = "busy"):
+        if scenario not in SCENARIOS:
+            raise HTTPException(400, f"scenario must be one of {', '.join(SCENARIOS)}")
+        now, events, weather_now, trip = demo_data(scenario, config.tz)
+        stale = frozenset({"calendar", "weather"}) if scenario == "down" else frozenset()
+        return render(request, now, events, weather_now, trip, stale)
+
+    @app.get("/healthz")
+    def healthz():
+        return {"ok": True}
+
+    return app
