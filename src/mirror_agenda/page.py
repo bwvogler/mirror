@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
-from .model import Commute, DayForecast, Event, Weather
+from .model import Commute, DayForecast, Event, Outfit, Weather
 from .sources.commute import is_physical
 
 
@@ -57,6 +57,7 @@ def build_context(
     brief: str = "",
     view: str = "today",
     live: dict | None = None,
+    outfit: dict | None = None,
 ) -> dict:
     today_start, today_end = day_bounds(now)
     tomorrow_end = today_end + timedelta(days=1)
@@ -128,9 +129,30 @@ def build_context(
         "brief": brief,
         "view": view,
         "tomorrow_view": _tomorrow_view(now, events or [], weather, clock_24h, tag) if view == "tomorrow" else None,
+        "outfit": outfit if view == "outfit" else None,
         "week": _week_view(now, events or [], weather, clock_24h, tag) if view == "week" else None,
         "live": live
         or {"version": 0, "photo": "idle", "seconds_left": 0, "camera_active": False, "poll_ms": 0, "photo_url": ""},
+    }
+
+
+def outfit_view(outfit: Outfit | None, note: str = "", stale: bool = False, image_base: str = "") -> dict:
+    """What the outfit view shows. Pictures are addressed by position, under image_base."""
+    items = [
+        {"label": item.label, "image": f"{image_base}/{index}?o={outfit.id}" if item.image_path else ""}
+        for index, item in enumerate(outfit.items if outfit else ())
+    ]
+    return {
+        "name": outfit.name if outfit else "",
+        "occasion": outfit.occasion if outfit else "",
+        "reasoning": outfit.reasoning if outfit else "",
+        "highlights": outfit.highlights if outfit else (),
+        "items": items,
+        "many": len(items) > 4,  # three across instead of two
+        "chosen": bool(outfit and outfit.status == "accepted"),
+        "awaiting": bool(outfit and outfit.awaiting_answer),
+        "note": "" if outfit else note,
+        "stale": stale,
     }
 
 

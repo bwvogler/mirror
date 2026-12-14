@@ -41,3 +41,26 @@ class Commute:
     minutes: int
     leave_by: datetime | None  # None when not tied to an event
     event_title: str = ""
+
+
+@dataclass(frozen=True)
+class OutfitItem:
+    label: str  # e.g. "Navy blazer"
+    kind: str  # e.g. "blazer"
+    image_path: str = ""  # Wardrowbe's storage path; fetched through this service, never by the page
+
+
+@dataclass(frozen=True)
+class Outfit:
+    id: str
+    items: tuple[OutfitItem, ...]
+    status: str = "pending"  # Wardrowbe's own: pending, sent, viewed, accepted, ...
+    name: str = ""
+    occasion: str = ""
+    reasoning: str = ""
+    highlights: tuple[str, ...] = ()
+    answerable: bool = True  # False for outfits Wardrowbe will not take a yes or no on
+
+    @property
+    def awaiting_answer(self) -> bool:
+        return self.answerable and self.status in ("pending", "sent", "viewed")

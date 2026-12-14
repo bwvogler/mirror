@@ -4,10 +4,24 @@ from __future__ import annotations
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from .model import Commute, DayForecast, Event, Weather
+from .model import Commute, DayForecast, Event, Outfit, OutfitItem, Weather
 
 SCENARIOS = ("busy", "empty", "down")
 DEMO_BRIEF = "Dentist at 8:30, so leave before 8. Take a rain jacket; the afternoon is busy through school pickup at 5:15."
+
+# (label, colour) of each sample garment; the colour is only used to draw a stand-in picture.
+DEMO_GARMENTS = (
+    ("Camel trench coat", (176, 137, 92)),
+    ("Cream knit sweater", (226, 214, 190)),
+    ("Dark straight jeans", (44, 58, 92)),
+    ("Brown ankle boots", (92, 60, 40)),
+)
+DEMO_OUTFIT = Outfit(
+    id="demo",
+    items=tuple(OutfitItem(label, label.split()[-1], f"demo/{i}.jpg") for i, (label, _) in enumerate(DEMO_GARMENTS)),
+    occasion="casual",
+    reasoning="Light rain and 48 degrees, so the trench over a warm knit. The boots handle wet pavement on the way to the dentist.",
+)
 
 
 def demo_data(scenario: str, tz: ZoneInfo) -> tuple[datetime, list[Event] | None, Weather | None, Commute | None]:

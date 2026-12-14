@@ -81,6 +81,26 @@ class CameraConfig:
 
 
 @dataclass(frozen=True)
+class WardrobeConfig:
+    """Today's outfit from a Wardrowbe server (https://github.com/Anyesh/wardrowbe)."""
+
+    enabled: bool = False
+    base_url: str = "http://localhost:8000"  # the Wardrowbe backend, not its web page
+    email: str = ""  # the account whose wardrobe is shown
+    user: str = ""  # forward-auth only: the proxy username (Remote-User) of that account
+    forward_auth_secret: str = ""  # from WARDROWBE_FORWARD_AUTH_SECRET
+    token: str = ""  # from WARDROWBE_TOKEN; a pasted session token, good for 7 days
+    suggest: bool = True  # ask Wardrowbe for an outfit when the day has none
+    occasion: str = ""  # empty: the account's default occasion
+    view_seconds: int = 300  # how long the outfit stays up before returning to today
+    timeout_seconds: int = 180  # a suggestion is written by Wardrowbe's model, which can be slow
+
+    @property
+    def ready(self) -> bool:
+        return bool(self.enabled and self.base_url and (self.token or self.email))
+
+
+@dataclass(frozen=True)
 class Config:
     timezone: str = "UTC"
     units: str = "imperial"
@@ -91,6 +111,7 @@ class Config:
     commute: CommuteConfig = field(default_factory=CommuteConfig)
     brief: BriefConfig = field(default_factory=BriefConfig)
     camera: CameraConfig = field(default_factory=CameraConfig)
+    wardrobe: WardrobeConfig = field(default_factory=WardrobeConfig)
     refresh_seconds: int = 60
     clock_24h: bool = False
 
@@ -119,6 +140,9 @@ def load_config(path: str | Path | None = None, env: dict[str, str] | None = Non
     display = data.get("display", {})
     brief = data.get("brief", {})
     camera = data.get("camera", {})
+    wardrobe = data.get("wardrobe", {})
+    if not str(wardrobe.get("base_url", "http://localhost:8000")).lower().startswith(("http://", "https://")):
+        raise ValueError("wardrobe.base_url must be an http(s) URL")
     if int(camera.get("rotate", 0)) not in (0, 90, 180, 270):
         raise ValueError("camera.rotate must be 0, 90, 180 or 270")
     if camera.get("photo_gesture", "Pointing_Up") not in ("Pointing_Up", "Victory"):
@@ -167,6 +191,18 @@ def load_config(path: str | Path | None = None, env: dict[str, str] | None = Non
             photo_gesture=camera.get("photo_gesture", "Pointing_Up"),
             countdown_seconds=int(camera.get("countdown_seconds", 3)),
             confirm_seconds=int(camera.get("confirm_seconds", 15)),
+        ),
+        wardrobe=WardrobeConfig(
+            enabled=bool(wardrobe.get("enabled", False)),
+            base_url=wardrobe.get("base_url", "http://localhost:8000"),
+            email=wardrobe.get("email", ""),
+            user=wardrobe.get("user", ""),
+            forward_auth_secret=env.get("WARDROWBE_FORWARD_AUTH_SECRET", ""),
+            token=env.get("WARDROWBE_TOKEN", ""),
+            suggest=bool(wardrobe.get("suggest", True)),
+            occasion=wardrobe.get("occasion", ""),
+            view_seconds=max(30, int(wardrobe.get("view_seconds", 300))),
+            timeout_seconds=int(wardrobe.get("timeout_seconds", 180)),
         ),
         refresh_seconds=max(15, int(display.get("refresh_seconds", 60))),
         clock_24h=bool(display.get("clock_24h", False)),

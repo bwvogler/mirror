@@ -72,6 +72,31 @@
     {% endfor %}
   </table>
 
+{% elif view == 'outfit' and outfit %}
+
+  <div class="view-title">Today&rsquo;s outfit{% if outfit.occasion %} <span class="sub">{{ outfit.occasion }}</span>{% endif %}</div>
+  {% if weather %}
+  <div class="forecast">{{ weather.temperature|round|int }}&deg; &middot; {{ weather.description }}{% if weather.rain_chance is not none %} &middot; {{ weather.rain_chance }}% rain{% endif %}</div>
+  {% endif %}
+  {% if outfit['items'] %}
+  <div class="outfit{% if outfit.many %} many{% endif %}{% if outfit.stale %} stale{% endif %}">
+    {% for item in outfit['items'] %}
+    <div class="garment">
+      <div class="pic">{% if item.image %}<img src="{{ item.image }}" alt="">{% endif %}</div>
+      <div class="label">{{ item.label }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% if outfit.reasoning %}<div class="why">{{ outfit.reasoning }}</div>{% endif %}
+  {% if outfit.chosen %}
+  <div class="outfit-hint chosen">Chosen for today</div>
+  {% elif outfit.awaiting and live.camera_active %}
+  <div class="outfit-hint">Thumbs up to wear it &middot; thumbs down for another</div>
+  {% endif %}
+  {% else %}
+  <div class="notice">{{ outfit.note }}</div>
+  {% endif %}
+
 {% else %}
 
   {% if brief %}

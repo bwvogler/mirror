@@ -17,6 +17,7 @@ from . import gestures as g
 log = logging.getLogger(__name__)
 
 VIEWS = ("today", "tomorrow", "week")
+OUTFIT = "outfit"  # added after VIEWS when a wardrobe is configured: one swipe back from today
 IDLE, COUNTDOWN, PREVIEW, SAVED, DISCARDED, FAILED = "idle", "countdown", "preview", "saved", "discarded", "failed"
 
 
@@ -32,6 +33,9 @@ class MirrorState:
         confirm_seconds: float = 15,
         notice_seconds: float = 3,
         view_seconds: float = 60,
+        views: tuple[str, ...] = VIEWS,
+        linger: dict[str, float] | None = None,
+        on_outfit_answer: Callable[[bool], object] | None = None,
     ):
         self._lock = threading.RLock()
         self._photos_dir = Path(photos_dir)
@@ -41,8 +45,11 @@ class MirrorState:
         self.confirm_seconds = confirm_seconds
         self.notice_seconds = notice_seconds
         self.view_seconds = view_seconds
+        self.views = views
+        self._linger = linger or {}  # per-view override of view_seconds
+        self.on_outfit_answer = on_outfit_answer
         self.version = 0
-        self.view = VIEWS[0]
+        self.view = views[0]
         self.photo = IDLE
         self.camera_active = False
         self._view_until = 0.0
@@ -76,10 +83,18 @@ class MirrorState:
             if not active and self.photo in (COUNTDOWN, PREVIEW):
                 self._finish(DISCARDED, 0.0)  # never leave a photo pending with the camera off
 
-    def switch_view(self, step: int, now: float) -> None:
+    def bump(self) -> None:
+        """Something outside this class changed what the page shows."""
         with self._lock:
-            self.view = VIEWS[(VIEWS.index(self.view) + step) % len(VIEWS)]
-            self._view_until = now + self.view_seconds
+            self._bump()
+
+    def switch_view(self, step: int, now: float) -> None:
+        self.show(self.views[(self.views.index(self.view) + step) % len(self.views)], now)
+
+    def show(self, view: str, now: float) -> None:
+        with self._lock:
+            self.view = view
+            self._view_until = now + self._linger.get(view, self.view_seconds)
             self._bump()
 
     def command(self, command: str, now: float) -> None:
@@ -102,12 +117,15 @@ class MirrorState:
                 self.switch_view(1, now)
             elif command == g.PREVIOUS:
                 self.switch_view(-1, now)
+            elif command in (g.CONFIRM, g.REJECT) and self.view == OUTFIT and self.on_outfit_answer:
+                self._view_until = now + self._linger.get(OUTFIT, self.view_seconds)
+                self.on_outfit_answer(command == g.CONFIRM)
 
     def tick(self, now: float) -> None:
         """Advance timers. Call often."""
         with self._lock:
-            if self.view != VIEWS[0] and now >= self._view_until and self.photo == IDLE:
-                self.view = VIEWS[0]
+            if self.view != self.views[0] and now >= self._view_until and self.photo == IDLE:
+                self.view = self.views[0]
                 self._bump()
             if self.photo == COUNTDOWN and now >= self._until:
                 self._capture(now)

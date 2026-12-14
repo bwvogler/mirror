@@ -428,7 +428,7 @@ def test_there_is_no_endpoint_that_takes_or_saves_a_photo(tmp_path):
     client, state = make_app(tmp_path)
     paths = {(m, r.path) for r in client.app.routes for m in getattr(r, "methods", [])}
     writes = {p for m, p in paths if m in ("POST", "PUT", "DELETE", "PATCH")}
-    assert writes == {"/control/view/{direction}"}
+    assert writes == {"/control/view/{direction}", "/control/outfit/{answer}"}  # neither touches the camera
 
 
 def test_demo_views_and_photo_screens_render(tmp_path):

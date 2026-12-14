@@ -42,12 +42,14 @@ Hold a pose for about a second. One hand, facing the mirror, roughly at chest he
 | --- | --- |
 | Open palm, swept sideways | Next view (sweep right) or previous view (sweep left). Returns to today after a minute. |
 | Index finger pointing up | "Take my photo": a 3, 2, 1 countdown, then the photo is shown. |
-| Thumbs up | Keep the photo shown. |
-| Thumbs down | Cancel the countdown, or discard the photo shown. |
+| Thumbs up | Keep the photo shown. On the outfit view: wear this outfit. |
+| Thumbs down | Cancel the countdown, or discard the photo shown. On the outfit view: suggest another. |
 
 Thumbs down is the pose the recogniser misses most often in testing. That is why doing nothing
 also discards the photo. If index-up triggers by accident, set `photo_gesture = "Victory"`
 (peace sign), which is harder to trigger but also harder to recognise at a distance.
+
+With a [wardrobe](wardrobe.md) configured, today's outfit is a fourth view, one sweep left of today.
 
 Views can also be switched without the camera: `curl -X POST http://<host>:8080/control/view/next`.
 

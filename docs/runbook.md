@@ -175,6 +175,15 @@ If you want this, do step 7 with the patched source from [device/README.md](../d
 Then follow [camera.md](camera.md), which starts with what the camera can see and where the
 pictures go.
 
+## 10. Optional: today's outfit
+
+If you run [Wardrowbe](https://github.com/Anyesh/wardrowbe) for a closet, the mirror can show
+its outfit for the day as a fourth view. Not yet tried against a real Wardrowbe server. Follow
+[wardrobe.md](wardrobe.md).
+
+**Check:** `curl -X POST http://<host-ip>:8080/control/view/outfit`, and the mirror shows the
+outfit (or "Choosing an outfit…" and then the outfit) within a few seconds.
+
 ## Day to day
 
 | Task | How |

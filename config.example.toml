@@ -2,6 +2,7 @@
 #   MIRROR_ICS_URLS         one secret iCal URL per calendar, as Name=URL, comma-separated,
 #                           e.g. "Me=https://...,Family=https://..." (see README, Calendars)
 #   GOOGLE_ROUTES_API_KEY   optional; without it the commute line is hidden
+#   WARDROWBE_FORWARD_AUTH_SECRET or WARDROWBE_TOKEN   only for some wardrobe setups (docs/wardrobe.md)
 
 timezone = "America/Los_Angeles"
 units = "imperial"            # "imperial" (F) or "metric" (C)
@@ -44,3 +45,14 @@ hold_seconds = 1.0
 countdown_seconds = 3
 confirm_seconds = 15
 frames_per_second = 4
+
+[wardrobe]
+# Today's outfit from a Wardrowbe server. Read docs/wardrobe.md first.
+enabled = false
+base_url = "http://localhost:8000"   # Wardrowbe's backend, not its web page
+email = ""                      # the Wardrowbe login whose closet is shown
+user = ""                       # forward-auth setups only: that person's proxy username
+suggest = true                  # ask Wardrowbe for an outfit when today has none
+occasion = ""                   # e.g. "casual"; empty uses the account's default
+view_seconds = 300              # how long the outfit stays up before returning to today
+timeout_seconds = 180           # how long to wait for Wardrowbe's model

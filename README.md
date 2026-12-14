@@ -11,6 +11,7 @@ is only the page: a small web service you run on any always-on machine on your W
 
 - **Start here:** [docs/runbook.md](docs/runbook.md) walks through the whole setup in order, with a check after each step, plus upkeep and troubleshooting.
 - **Camera gestures and daily photo (optional, experimental):** [docs/camera.md](docs/camera.md)
+- **Today's outfit from a Wardrowbe closet (optional, untested against a real server):** [docs/wardrobe.md](docs/wardrobe.md)
 - **Mirror takeover details:** [docs/hardware-setup.md](docs/hardware-setup.md)
 - **Status:** the service is tested; it has not yet been tried on a real Mirror.
 
